@@ -27,6 +27,9 @@ async def enqueue_email(recipient_email:str,recipient_name:str,subject:Optional[
                 subject=subject.replace('{{'+key+'}}',str(value))
                 body_html=body_html.replace('{{'+key+'}}',escape(str(value)))
         if not subject or not isinstance(body_html,str):raise ValueError('Email subject and rendered content are required.')
+        from app.libs.email_brand import brand_outgoing,plain_email
+        body_html=brand_outgoing(subject,body_html)
+        body_text=body_text or plain_email(body_html)
         if scheduled_for is not None and scheduled_for.tzinfo:
             from datetime import timezone
             scheduled_for=scheduled_for.astimezone(timezone.utc).replace(tzinfo=None)
@@ -61,7 +64,7 @@ async def process_email_queue(batch_size:int=10)->Dict:
             try:
                 result=await send_email(to=email['recipient_email'],subject=email['subject'],
                     content_html=email['body_html'],content_text=email['body_text'] or '',
-                    sender_type='shares',idempotency_key=email['queue_id'])
+                    sender_type='shares',idempotency_key=email['queue_id'],preserve_rendered=True)
                 if not result.get('success'):raise RuntimeError('Delivery not confirmed')
                 provider_id = result.get('message_id') or result.get('id')
                 if not isinstance(provider_id, str) or not provider_id.strip():

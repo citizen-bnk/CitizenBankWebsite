@@ -1,0 +1,747 @@
+[
+  {
+    "function": "send_subscription_created_email",
+    "source": "backend/app/libs/admin_subscription_emails.py",
+    "line": 12,
+    "parameters": [
+      "conn",
+      "email",
+      "full_name",
+      "subscription_id",
+      "share_class",
+      "num_shares",
+      "total_amount",
+      "is_new_user",
+      "created_by_admin_id",
+      "tracking_token"
+    ]
+  },
+  {
+    "function": "send_payment_confirmed_email",
+    "source": "backend/app/libs/admin_subscription_emails.py",
+    "line": 192,
+    "parameters": [
+      "conn",
+      "email",
+      "full_name",
+      "subscription_id",
+      "share_class",
+      "num_shares",
+      "amount_paid",
+      "created_by_admin_id"
+    ]
+  },
+  {
+    "function": "send_certificate_ready_email",
+    "source": "backend/app/libs/admin_subscription_emails.py",
+    "line": 307,
+    "parameters": [
+      "conn",
+      "email",
+      "full_name",
+      "subscription_id",
+      "certificate_number",
+      "share_class",
+      "num_shares",
+      "certificate_url",
+      "created_by_admin_id"
+    ]
+  },
+  {
+    "function": "create_new_document_notification_email",
+    "source": "backend/app/libs/data_room_emails.py",
+    "line": 10,
+    "parameters": [
+      "recipient_name",
+      "document_name",
+      "category",
+      "description"
+    ]
+  },
+  {
+    "function": "create_agreement_reminder_email",
+    "source": "backend/app/libs/data_room_emails.py",
+    "line": 79,
+    "parameters": [
+      "recipient_name",
+      "missing_agreements"
+    ]
+  },
+  {
+    "function": "create_document_access_alert_email",
+    "source": "backend/app/libs/data_room_emails.py",
+    "line": 140,
+    "parameters": [
+      "admin_name",
+      "user_name",
+      "document_name",
+      "access_reason",
+      "timestamp"
+    ]
+  },
+  {
+    "function": "send_new_document_notification",
+    "source": "backend/app/libs/data_room_emails.py",
+    "line": 210,
+    "parameters": [
+      "to_email",
+      "recipient_name",
+      "document_name",
+      "category",
+      "description"
+    ]
+  },
+  {
+    "function": "render_email",
+    "source": "backend/app/libs/email_brand.py",
+    "line": 21,
+    "parameters": [
+      "title",
+      "content",
+      "preheader",
+      "label",
+      "footer_extra"
+    ]
+  },
+  {
+    "function": "send_email_safe",
+    "source": "backend/app/libs/email_orchestration.py",
+    "line": 17,
+    "parameters": [
+      "recipient_email",
+      "recipient_name",
+      "subject",
+      "body_html",
+      "recipient_id",
+      "priority",
+      "created_by"
+    ]
+  },
+  {
+    "function": "send_email",
+    "source": "backend/app/libs/email_service.py",
+    "line": 20,
+    "parameters": [
+      "to",
+      "subject",
+      "content_html",
+      "content_text",
+      "from_email",
+      "from_name",
+      "sender_type",
+      "reply_to",
+      "idempotency_key",
+      "preserve_rendered"
+    ]
+  },
+  {
+    "function": "send_bulk_email",
+    "source": "backend/app/libs/email_service.py",
+    "line": 111,
+    "parameters": [
+      "recipients",
+      "subject",
+      "content_html",
+      "content_text",
+      "sender_type",
+      "idempotency_key"
+    ]
+  },
+  {
+    "function": "build_email_template",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 36,
+    "parameters": [
+      "hero_title",
+      "greeting",
+      "main_content",
+      "cta_section",
+      "icon_items",
+      "footer_extra"
+    ]
+  },
+  {
+    "function": "create_share_certificate_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 55,
+    "parameters": [
+      "recipient_name",
+      "certificate_number",
+      "shares",
+      "total_amount",
+      "qr_code_base64",
+      "certificate_url"
+    ]
+  },
+  {
+    "function": "create_payment_receipt_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 115,
+    "parameters": [
+      "recipient_name",
+      "receipt_number",
+      "payment_amount",
+      "payment_method",
+      "payment_date",
+      "subscription_details",
+      "currency"
+    ]
+  },
+  {
+    "function": "create_payment_instructions_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 239,
+    "parameters": [
+      "recipient_name",
+      "subscription_id",
+      "num_shares",
+      "total_amount",
+      "currency",
+      "payment_method",
+      "installment_plan",
+      "monthly_payment"
+    ]
+  },
+  {
+    "function": "create_payment_reminder_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 429,
+    "parameters": [
+      "recipient_name",
+      "subscription_id",
+      "balance",
+      "deadline"
+    ]
+  },
+  {
+    "function": "create_board_invitation_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 484,
+    "parameters": [
+      "recipient_name",
+      "role",
+      "position",
+      "invitation_url",
+      "invited_by_name",
+      "invited_by_email",
+      "message"
+    ]
+  },
+  {
+    "function": "create_verification_code_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 577,
+    "parameters": [
+      "recipient_name",
+      "verification_code",
+      "expires_in_minutes"
+    ]
+  },
+  {
+    "function": "create_admin_invitation_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 603,
+    "parameters": [
+      "recipient_name",
+      "admin_email"
+    ]
+  },
+  {
+    "function": "create_board_engagement_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 641,
+    "parameters": [
+      "recipient_name",
+      "ai_greeting",
+      "feature_highlight",
+      "company_update",
+      "calendar_context"
+    ]
+  },
+  {
+    "function": "create_investor_invitation_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 762,
+    "parameters": [
+      "recipient_name",
+      "share_class",
+      "minimum_investment",
+      "subscription_link",
+      "special_terms",
+      "contact_person",
+      "contact_email",
+      "contact_phone"
+    ]
+  },
+  {
+    "function": "create_admin_subscription_new_user_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 965,
+    "parameters": [
+      "recipient_name",
+      "subscription_id",
+      "share_class",
+      "num_shares",
+      "total_amount",
+      "currency",
+      "admin_name",
+      "login_url",
+      "subscription_url"
+    ]
+  },
+  {
+    "function": "create_admin_subscription_existing_user_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 1079,
+    "parameters": [
+      "recipient_name",
+      "subscription_id",
+      "share_class",
+      "num_shares",
+      "total_amount",
+      "currency",
+      "admin_name",
+      "subscription_url",
+      "existing_shares"
+    ]
+  },
+  {
+    "function": "create_profile_completion_reminder_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 1199,
+    "parameters": [
+      "recipient_name",
+      "subscription_id",
+      "num_shares",
+      "total_amount",
+      "missing_fields"
+    ]
+  },
+  {
+    "function": "create_governance_session_notification_email",
+    "source": "backend/app/libs/email_templates.py",
+    "line": 1292,
+    "parameters": [
+      "recipient_name",
+      "session_title",
+      "session_description",
+      "opens_at",
+      "closes_at",
+      "session_url",
+      "meeting_location",
+      "meeting_date"
+    ]
+  },
+  {
+    "function": "send_notification",
+    "source": "backend/app/libs/notification_service.py",
+    "line": 35,
+    "parameters": [
+      "req"
+    ]
+  },
+  {
+    "function": "send_notification",
+    "source": "backend/app/libs/pushwoosh_notifications.py",
+    "line": 420,
+    "parameters": [
+      "user_identifier",
+      "subject",
+      "message",
+      "short_message",
+      "notification_type",
+      "metadata"
+    ]
+  },
+  {
+    "function": "send_email",
+    "source": "backend/app/libs/queued_email.py",
+    "line": 4,
+    "parameters": [
+      "to",
+      "subject",
+      "content_html",
+      "content_text"
+    ]
+  },
+  {
+    "function": "send_admin_invitation_email",
+    "source": "backend/app/apis/admin_setup/__init__.py",
+    "line": 26,
+    "parameters": [
+      "email"
+    ]
+  },
+  {
+    "function": "send_invitation_reminder_email",
+    "source": "backend/app/apis/back_office_board/__init__.py",
+    "line": 975,
+    "parameters": [
+      "email",
+      "role",
+      "position",
+      "token",
+      "invitation_id",
+      "reminder_count",
+      "invited_by_name",
+      "message"
+    ]
+  },
+  {
+    "function": "build_email_template",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 35,
+    "parameters": [
+      "hero_title",
+      "greeting",
+      "main_content",
+      "cta_button_text",
+      "cta_button_url"
+    ]
+  },
+  {
+    "function": "create_document_request_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 42,
+    "parameters": [
+      "recipient_name",
+      "document_name",
+      "document_description",
+      "severity",
+      "deadline_date",
+      "portal_url"
+    ]
+  },
+  {
+    "function": "create_document_approved_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 156,
+    "parameters": [
+      "recipient_name",
+      "document_name",
+      "reviewed_by"
+    ]
+  },
+  {
+    "function": "create_document_rejected_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 192,
+    "parameters": [
+      "recipient_name",
+      "document_name",
+      "rejection_reason",
+      "reviewed_by",
+      "portal_url"
+    ]
+  },
+  {
+    "function": "create_welcome_checklist_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 238,
+    "parameters": [
+      "recipient_name",
+      "position",
+      "required_documents",
+      "portal_url"
+    ]
+  },
+  {
+    "function": "create_reminder_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 302,
+    "parameters": [
+      "recipient_name",
+      "missing_documents",
+      "reminder_count",
+      "portal_url"
+    ]
+  },
+  {
+    "function": "create_expiry_warning_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 373,
+    "parameters": [
+      "recipient_name",
+      "expiring_documents",
+      "portal_url"
+    ]
+  },
+  {
+    "function": "create_escalation_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 446,
+    "parameters": [
+      "recipient_name",
+      "board_member_name",
+      "overdue_documents",
+      "escalation_reason",
+      "admin_portal_url"
+    ]
+  },
+  {
+    "function": "create_consolidated_reminder_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 520,
+    "parameters": [
+      "recipient_name",
+      "missing_documents",
+      "expiring_documents"
+    ]
+  },
+  {
+    "function": "send_document_request_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 748,
+    "parameters": [
+      "board_member_id",
+      "document_requirement_id",
+      "deadline_date"
+    ]
+  },
+  {
+    "function": "send_document_approved_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 796,
+    "parameters": [
+      "document_id",
+      "reviewed_by_name",
+      "conn"
+    ]
+  },
+  {
+    "function": "send_document_rejected_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 836,
+    "parameters": [
+      "document_id",
+      "rejection_reason",
+      "reviewed_by_name",
+      "conn"
+    ]
+  },
+  {
+    "function": "send_welcome_checklist_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 877,
+    "parameters": [
+      "board_member_id",
+      "conn"
+    ]
+  },
+  {
+    "function": "send_reminder_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 922,
+    "parameters": [
+      "board_member_id",
+      "document_requirement_id"
+    ]
+  },
+  {
+    "function": "send_expiry_warning_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 1017,
+    "parameters": [
+      "board_member_id",
+      "document_requirement_id",
+      "days_until_expiry"
+    ]
+  },
+  {
+    "function": "send_escalation_email",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 1088,
+    "parameters": [
+      "board_member_id",
+      "document_requirement_id",
+      "escalation_reason"
+    ]
+  },
+  {
+    "function": "create_board_document_notification",
+    "source": "backend/app/apis/board_document_emails/__init__.py",
+    "line": 1158,
+    "parameters": [
+      "conn",
+      "board_member_id",
+      "notification_type",
+      "title",
+      "message",
+      "action_url",
+      "metadata"
+    ]
+  },
+  {
+    "function": "create_email_draft",
+    "source": "backend/app/apis/board_engagement/__init__.py",
+    "line": 1350,
+    "parameters": [
+      "recipient_user_id",
+      "feature_id",
+      "subject_line",
+      "email_html"
+    ]
+  },
+  {
+    "function": "send_emails",
+    "source": "backend/app/apis/board_engagement/__init__.py",
+    "line": 1679,
+    "parameters": [
+      "request"
+    ]
+  },
+  {
+    "function": "send_draft_via_notification_service",
+    "source": "backend/app/apis/board_engagement_scheduler/__init__.py",
+    "line": 174,
+    "parameters": [
+      "conn",
+      "draft",
+      "channels"
+    ]
+  },
+  {
+    "function": "send_meeting_invitation_email",
+    "source": "backend/app/apis/board_meetings/__init__.py",
+    "line": 1321,
+    "parameters": [
+      "email",
+      "meeting_id",
+      "meeting_info",
+      "invitee_id",
+      "conn"
+    ]
+  },
+  {
+    "function": "send_meeting_reminder_email",
+    "source": "backend/app/apis/board_meetings/__init__.py",
+    "line": 1330,
+    "parameters": [
+      "email",
+      "meeting_info",
+      "reminder_type",
+      "conn"
+    ]
+  },
+  {
+    "function": "send_invitation_email",
+    "source": "backend/app/apis/board_portal/__init__.py",
+    "line": 87,
+    "parameters": [
+      "email",
+      "role",
+      "position",
+      "token",
+      "invitation_id",
+      "invited_by_name",
+      "message"
+    ]
+  },
+  {
+    "function": "send_verification_code_email",
+    "source": "backend/app/apis/board_portal/__init__.py",
+    "line": 181,
+    "parameters": [
+      "email",
+      "code",
+      "invitation_id"
+    ]
+  },
+  {
+    "function": "send_investment_reminder_email",
+    "source": "backend/app/apis/board_position_management/__init__.py",
+    "line": 186,
+    "parameters": [
+      "conn",
+      "board_member",
+      "position",
+      "investment_status"
+    ]
+  },
+  {
+    "function": "send_debit_order_confirmation_email",
+    "source": "backend/app/apis/debit_orders/__init__.py",
+    "line": 135,
+    "parameters": [
+      "email",
+      "account_holder",
+      "debit_order_id",
+      "monthly_amount",
+      "start_date",
+      "mandate_reference"
+    ]
+  },
+  {
+    "function": "create_email_template",
+    "source": "backend/app/apis/email_templates/__init__.py",
+    "line": 144,
+    "parameters": [
+      "body",
+      "user"
+    ]
+  },
+  {
+    "function": "send_email_from_template",
+    "source": "backend/app/apis/email_templates/__init__.py",
+    "line": 279,
+    "parameters": [
+      "body",
+      "user"
+    ]
+  },
+  {
+    "function": "send_test_payment_email",
+    "source": "backend/app/apis/email_templates/__init__.py",
+    "line": 476,
+    "parameters": [
+      "body",
+      "user"
+    ]
+  },
+  {
+    "function": "send_governance_session_notification",
+    "source": "backend/app/apis/governance/__init__.py",
+    "line": 1409,
+    "parameters": [
+      "session_id",
+      "body",
+      "user"
+    ]
+  },
+  {
+    "function": "create_media_release_notification",
+    "source": "backend/app/apis/media_releases/__init__.py",
+    "line": 635,
+    "parameters": [
+      "conn",
+      "board_member_id",
+      "user_id",
+      "email",
+      "full_name",
+      "title",
+      "excerpt",
+      "article_url"
+    ]
+  },
+  {
+    "function": "send_email_otp",
+    "source": "backend/app/apis/otp_verification/__init__.py",
+    "line": 100,
+    "parameters": [
+      "email",
+      "otp_code",
+      "user_name"
+    ]
+  },
+  {
+    "function": "send_email_reminder",
+    "source": "backend/app/apis/reminders/__init__.py",
+    "line": 103,
+    "parameters": [
+      "user_id",
+      "email",
+      "full_name",
+      "short_link_token"
+    ]
+  }
+]

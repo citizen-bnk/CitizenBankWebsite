@@ -1,0 +1,370 @@
+[
+  {
+    "number": 1,
+    "family": "Access",
+    "email": "Investor invitation",
+    "primary_action": "Accept invitation",
+    "implementation": "existing",
+    "preview": "emails/01-investor-invitation.html"
+  },
+  {
+    "number": 2,
+    "family": "Access",
+    "email": "Board invitation",
+    "primary_action": "Review invitation",
+    "implementation": "existing",
+    "preview": "emails/02-board-invitation.html"
+  },
+  {
+    "number": 3,
+    "family": "Access",
+    "email": "Invitation reminder",
+    "primary_action": "Review invitation",
+    "implementation": "existing",
+    "preview": "emails/03-invitation-reminder.html"
+  },
+  {
+    "number": 4,
+    "family": "Access",
+    "email": "Account setup and password creation",
+    "primary_action": "Set up password",
+    "implementation": "existing",
+    "preview": "emails/04-account-setup-and-password-creation.html"
+  },
+  {
+    "number": 5,
+    "family": "Access",
+    "email": "Password reset",
+    "primary_action": "Reset password",
+    "implementation": "identity-provider",
+    "preview": "emails/05-password-reset.html"
+  },
+  {
+    "number": 6,
+    "family": "Access",
+    "email": "Email verification code",
+    "primary_action": "Verify email",
+    "implementation": "existing",
+    "preview": "emails/06-email-verification-code.html"
+  },
+  {
+    "number": 7,
+    "family": "Access",
+    "email": "Administrator invitation and access grant",
+    "primary_action": "Open administration",
+    "implementation": "existing",
+    "preview": "emails/07-administrator-invitation-and-access-grant.html"
+  },
+  {
+    "number": 8,
+    "family": "Access",
+    "email": "Profile completion reminder",
+    "primary_action": "Update profile",
+    "implementation": "existing",
+    "preview": "emails/08-profile-completion-reminder.html"
+  },
+  {
+    "number": 9,
+    "family": "Investments",
+    "email": "New investor subscription created by admin",
+    "primary_action": "Review subscription",
+    "implementation": "existing",
+    "preview": "emails/09-new-investor-subscription-created-by-admin.html"
+  },
+  {
+    "number": 10,
+    "family": "Investments",
+    "email": "Existing investor top-up recorded",
+    "primary_action": "View portfolio",
+    "implementation": "existing",
+    "preview": "emails/10-existing-investor-top-up-recorded.html"
+  },
+  {
+    "number": 11,
+    "family": "Investments",
+    "email": "Subscription payment instructions and invoice",
+    "primary_action": "View payment details",
+    "implementation": "existing",
+    "preview": "emails/11-subscription-payment-instructions-and-invoice.html"
+  },
+  {
+    "number": 12,
+    "family": "Investments",
+    "email": "Outstanding payment reminder",
+    "primary_action": "View outstanding balance",
+    "implementation": "existing",
+    "preview": "emails/12-outstanding-payment-reminder.html"
+  },
+  {
+    "number": 13,
+    "family": "Investments",
+    "email": "Partial payment recorded",
+    "primary_action": "View payment history",
+    "implementation": "existing",
+    "preview": "emails/13-partial-payment-recorded.html"
+  },
+  {
+    "number": 14,
+    "family": "Investments",
+    "email": "Full payment confirmed and receipt",
+    "primary_action": "View receipt",
+    "implementation": "existing",
+    "preview": "emails/14-full-payment-confirmed-and-receipt.html"
+  },
+  {
+    "number": 15,
+    "family": "Investments",
+    "email": "Share certificate available",
+    "primary_action": "View certificate",
+    "implementation": "existing",
+    "preview": "emails/15-share-certificate-available.html"
+  },
+  {
+    "number": 16,
+    "family": "Investments",
+    "email": "Investor welcome letter",
+    "primary_action": "View investment portfolio",
+    "implementation": "existing",
+    "preview": "emails/16-investor-welcome-letter.html"
+  },
+  {
+    "number": 17,
+    "family": "Investments",
+    "email": "Investment pledge or debit-order confirmation",
+    "primary_action": "Review arrangement",
+    "implementation": "existing",
+    "preview": "emails/17-investment-pledge-or-debit-order-confirmation.html"
+  },
+  {
+    "number": 18,
+    "family": "Investments",
+    "email": "SAFE or top-up document pack ready",
+    "primary_action": "Review document pack",
+    "implementation": "hub-workflow",
+    "preview": "emails/18-safe-or-top-up-document-pack-ready.html"
+  },
+  {
+    "number": 19,
+    "family": "Documents",
+    "email": "Signature requested",
+    "primary_action": "Review and authorise",
+    "implementation": "hub-workflow",
+    "preview": "emails/19-signature-requested.html"
+  },
+  {
+    "number": 20,
+    "family": "Documents",
+    "email": "Signing reminder and completion",
+    "primary_action": "View signing status",
+    "implementation": "hub-workflow",
+    "preview": "emails/20-signing-reminder-and-completion.html"
+  },
+  {
+    "number": 21,
+    "family": "Board",
+    "email": "Welcome and document checklist",
+    "primary_action": "Open checklist",
+    "implementation": "existing",
+    "preview": "emails/21-welcome-and-document-checklist.html"
+  },
+  {
+    "number": 22,
+    "family": "Board",
+    "email": "Document requested",
+    "primary_action": "Upload document",
+    "implementation": "existing",
+    "preview": "emails/22-document-requested.html"
+  },
+  {
+    "number": 23,
+    "family": "Board",
+    "email": "Document approved",
+    "primary_action": "View document status",
+    "implementation": "existing",
+    "preview": "emails/23-document-approved.html"
+  },
+  {
+    "number": 24,
+    "family": "Board",
+    "email": "Document resubmission required",
+    "primary_action": "Replace document",
+    "implementation": "existing",
+    "preview": "emails/24-document-resubmission-required.html"
+  },
+  {
+    "number": 25,
+    "family": "Board",
+    "email": "Missing-document reminder",
+    "primary_action": "Complete checklist",
+    "implementation": "existing",
+    "preview": "emails/25-missing-document-reminder.html"
+  },
+  {
+    "number": 26,
+    "family": "Board",
+    "email": "Document expiry warning",
+    "primary_action": "Review expiring documents",
+    "implementation": "existing",
+    "preview": "emails/26-document-expiry-warning.html"
+  },
+  {
+    "number": 27,
+    "family": "Board",
+    "email": "Compliance escalation",
+    "primary_action": "Review escalation",
+    "implementation": "existing",
+    "preview": "emails/27-compliance-escalation.html"
+  },
+  {
+    "number": 28,
+    "family": "Board",
+    "email": "Consolidated daily document digest",
+    "primary_action": "Review outstanding items",
+    "implementation": "existing",
+    "preview": "emails/28-consolidated-daily-document-digest.html"
+  },
+  {
+    "number": 29,
+    "family": "Board",
+    "email": "Board engagement and low-engagement alert",
+    "primary_action": "Open Board workspace",
+    "implementation": "existing",
+    "preview": "emails/29-board-engagement-and-low-engagement-alert.html"
+  },
+  {
+    "number": 30,
+    "family": "Board",
+    "email": "Meeting invitation",
+    "primary_action": "View meeting",
+    "implementation": "existing",
+    "preview": "emails/30-meeting-invitation.html"
+  },
+  {
+    "number": 31,
+    "family": "Board",
+    "email": "Meeting reminder",
+    "primary_action": "Open meeting agenda",
+    "implementation": "existing",
+    "preview": "emails/31-meeting-reminder.html"
+  },
+  {
+    "number": 32,
+    "family": "Board",
+    "email": "Governance session notification",
+    "primary_action": "Open governance session",
+    "implementation": "existing",
+    "preview": "emails/32-governance-session-notification.html"
+  },
+  {
+    "number": 33,
+    "family": "Data room",
+    "email": "New document available",
+    "primary_action": "Open data room",
+    "implementation": "existing",
+    "preview": "emails/33-new-document-available.html"
+  },
+  {
+    "number": 34,
+    "family": "Data room",
+    "email": "Confidentiality agreement reminder",
+    "primary_action": "Review agreement",
+    "implementation": "existing",
+    "preview": "emails/34-confidentiality-agreement-reminder.html"
+  },
+  {
+    "number": 35,
+    "family": "Data room",
+    "email": "Document access alert",
+    "primary_action": "Review access activity",
+    "implementation": "existing",
+    "preview": "emails/35-document-access-alert.html"
+  },
+  {
+    "number": 36,
+    "family": "Careers",
+    "email": "Application acknowledgement",
+    "primary_action": "Track application",
+    "implementation": "workflow-design",
+    "preview": "emails/36-application-acknowledgement.html"
+  },
+  {
+    "number": 37,
+    "family": "Careers",
+    "email": "Application status and interview invitation",
+    "primary_action": "View application update",
+    "implementation": "workflow-design",
+    "preview": "emails/37-application-status-and-interview-invitation.html"
+  },
+  {
+    "number": 38,
+    "family": "Careers",
+    "email": "Offer or appointment documents",
+    "primary_action": "Review appointment documents",
+    "implementation": "workflow-design",
+    "preview": "emails/38-offer-or-appointment-documents.html"
+  },
+  {
+    "number": 39,
+    "family": "Business updates",
+    "email": "Newsletter and quarterly review",
+    "primary_action": "Read progress update",
+    "implementation": "existing",
+    "preview": "emails/39-newsletter-and-quarterly-review.html"
+  },
+  {
+    "number": 40,
+    "family": "Business updates",
+    "email": "Project and milestone update",
+    "primary_action": "View progress",
+    "implementation": "workflow-design",
+    "preview": "emails/40-project-and-milestone-update.html"
+  },
+  {
+    "number": 41,
+    "family": "Business updates",
+    "email": "Share promotion announcement",
+    "primary_action": "View invitation-only offer",
+    "implementation": "workflow-design",
+    "preview": "emails/41-share-promotion-announcement.html"
+  },
+  {
+    "number": 42,
+    "family": "Business updates",
+    "email": "Media release notification",
+    "primary_action": "Read publication",
+    "implementation": "existing",
+    "preview": "emails/42-media-release-notification.html"
+  },
+  {
+    "number": 43,
+    "family": "Banking",
+    "email": "Accounts and virtual cards ready",
+    "primary_action": "Open accounts",
+    "implementation": "existing-core-event",
+    "preview": "emails/43-accounts-and-virtual-cards-ready.html"
+  },
+  {
+    "number": 44,
+    "family": "Banking",
+    "email": "Card created or simulated physical order",
+    "primary_action": "Manage cards",
+    "implementation": "existing-core-event",
+    "preview": "emails/44-card-created-or-simulated-physical-order.html"
+  },
+  {
+    "number": 45,
+    "family": "Banking",
+    "email": "Banking test access updated",
+    "primary_action": "Review banking access",
+    "implementation": "existing-core-event",
+    "preview": "emails/45-banking-test-access-updated.html"
+  },
+  {
+    "number": 46,
+    "family": "Banking",
+    "email": "Cheque account energised",
+    "primary_action": "View cheque account",
+    "implementation": "existing-core-event",
+    "preview": "emails/46-cheque-account-energised.html"
+  }
+]

@@ -14,7 +14,7 @@ import os
 resend.api_key = os.environ.get("RESEND_API_KEY")
 
 # Default sender email (backward compatibility)
-DEFAULT_FROM_EMAIL = "noreply@notify.citizenbank.co.za"
+DEFAULT_FROM_EMAIL = "noreply@citizenbank.co.ls"
 
 
 async def send_email(
@@ -26,7 +26,8 @@ async def send_email(
     from_name: str | None = None,
     sender_type: str = "noreply",
     reply_to: str | None = None,
-    idempotency_key: str | None = None
+    idempotency_key: str | None = None,
+    preserve_rendered: bool = False
 ) -> Dict[str, Any]:
     """
     Send email using Resend API.
@@ -47,6 +48,10 @@ async def send_email(
     Raises:
         Exception if email sending fails
     """
+    from app.libs.email_brand import brand_outgoing,plain_email
+    if not preserve_rendered:
+        content_html=brand_outgoing(subject,content_html)
+    content_text=content_text or plain_email(content_html)
     if os.environ.get('CITIZEN_INVITATION_EMAIL_SECRET'):
         async with httpx.AsyncClient(timeout=16) as client:
             response = await client.post(
@@ -69,6 +74,9 @@ async def send_email(
         else:
             # Use configured sender type
             sender = format_sender(sender_type)
+        from app.libs.email_brand import brand_outgoing,plain_email
+        content_html=brand_outgoing(subject,content_html)
+        content_text=content_text or plain_email(content_html)
         
         params = {
             "from": sender,

@@ -1,7 +1,7 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, HTTPException, UploadFile, File, Query, Response
 from pydantic import BaseModel
 from datetime import date, datetime
-from typing import Optional, List
+from typing import Optional, List, Literal
 from app import runtime
 from app.auth import AuthorizedUser
 from app.libs.database import get_db_connection
@@ -18,12 +18,16 @@ class Achievement(BaseModel):
     description: str
     achievement_date: date
     category: str
+    visibility: Literal["public","authenticated","investors","board","staff"] = "public"
+    date_precision: Literal["day","month","year"] = "day"
     image_url: Optional[str] = None
     display_order: int
     is_published: bool
     created_at: datetime
     updated_at: datetime
     created_by: Optional[str] = None
+    source_reference: Optional[str] = None
+    source_notes: Optional[str] = None
 
 class CreateAchievementRequest(BaseModel):
     """Request to create an achievement"""
@@ -31,6 +35,8 @@ class CreateAchievementRequest(BaseModel):
     description: str
     achievement_date: date
     category: str
+    visibility: Literal["public","authenticated","investors","board","staff"] = "public"
+    date_precision: Literal["day","month","year"] = "day"
     image_url: Optional[str] = None
     display_order: int = 0
     is_published: bool = False
@@ -41,13 +47,27 @@ class UpdateAchievementRequest(BaseModel):
     description: Optional[str] = None
     achievement_date: Optional[date] = None
     category: Optional[str] = None
+    visibility: Optional[Literal["public","authenticated","investors","board","staff"]] = None
+    date_precision: Optional[Literal["day","month","year"]] = None
     image_url: Optional[str] = None
     display_order: Optional[int] = None
     is_published: Optional[bool] = None
 
+class AudienceAchievement(BaseModel):
+    id:int
+    title:str
+    description:str
+    achievement_date:date
+    category:str
+    image_url:Optional[str]=None
+    display_order:int
+    is_published:bool
+    visibility:str
+    date_precision:str
+
 class TimelineResponse(BaseModel):
     """Public timeline response"""
-    achievements: List[Achievement]
+    achievements: List[AudienceAchievement]
     total: int
 
 class AdminListResponse(BaseModel):
@@ -106,14 +126,14 @@ def sanitize_storage_key(filename: str) -> str:
 @router.get("/timeline")
 async def get_timeline(
     category: Optional[str] = None,
-    limit: int = 100
+    limit: int = Query(default=100,ge=1,le=200)
 ) -> TimelineResponse:
     """Get published achievements for public timeline (newest first)"""
     conn = await get_db_connection()
     try:
         query = """
             SELECT * FROM achievements
-            WHERE is_published = TRUE
+            WHERE is_published = TRUE AND visibility = 'public'
         """
         params = []
         
@@ -128,7 +148,8 @@ async def get_timeline(
             params.append(limit)
         
         rows = await conn.fetch(query, *params)
-        achievements = [Achievement(**dict(row)) for row in rows]
+        from app.libs.achievement_policy import audience_record
+        achievements = [AudienceAchievement(**audience_record(row)) for row in rows]
         
         return TimelineResponse(
             achievements=achievements,
@@ -136,6 +157,21 @@ async def get_timeline(
         )
     finally:
         await conn.close()
+
+@router.get('/member-timeline')
+async def member_timeline(user:AuthorizedUser,response:Response,category:Optional[str]=None,limit:int=Query(default=100,ge=1,le=200))->TimelineResponse:
+    from app.libs.rbac import get_user_roles
+    from app.libs.achievement_policy import visible_audiences,audience_record
+    audiences=list(visible_audiences(await get_user_roles(user.sub)))
+    response.headers['Cache-Control']='private, no-store'
+    conn=await get_db_connection()
+    try:
+        rows=await conn.fetch("""SELECT * FROM achievements WHERE is_published=true
+            AND visibility=ANY($1::text[]) AND ($2::text IS NULL OR category=$2)
+            ORDER BY achievement_date DESC,display_order ASC LIMIT $3""",audiences,category,limit)
+        values=[AudienceAchievement(**audience_record(row)) for row in rows]
+        return TimelineResponse(achievements=values,total=len(values))
+    finally:await conn.close()
 
 # ==================== Admin Endpoints (Protected) ====================
 
@@ -147,7 +183,7 @@ async def list_all_achievements(
 ) -> AdminListResponse:
     """List all achievements for back office management"""
     # Check if user has back_office or super_admin role
-    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office"])
+    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office", "admin"])
     if not has_admin_access:
         raise HTTPException(status_code=403, detail="Access denied. Admin or back office role required.")
     
@@ -183,7 +219,7 @@ async def create_achievement(
 ) -> Achievement:
     """Create a new achievement"""
     # Check if user has back_office or super_admin role
-    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office"])
+    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office", "admin"])
     if not has_admin_access:
         raise HTTPException(status_code=403, detail="Access denied. Admin or back office role required.")
     
@@ -193,9 +229,9 @@ async def create_achievement(
             """
             INSERT INTO achievements (
                 title, description, achievement_date, category,
-                image_url, display_order, is_published, created_by
+                image_url, display_order, is_published, created_by,visibility,date_precision
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8,$9,$10)
             RETURNING *
             """,
             body.title,
@@ -205,7 +241,7 @@ async def create_achievement(
             body.image_url,
             body.display_order,
             body.is_published,
-            user.sub
+            user.sub,body.visibility,body.date_precision
         )
         
         return Achievement(**dict(row))
@@ -220,7 +256,7 @@ async def update_achievement(
 ) -> Achievement:
     """Update an existing achievement"""
     # Check if user has back_office or super_admin role
-    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office"])
+    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office", "admin"])
     if not has_admin_access:
         raise HTTPException(status_code=403, detail="Access denied. Admin or back office role required.")
     
@@ -255,10 +291,7 @@ async def update_achievement(
             param_count += 1
         
         if body.category is not None:
-            updates.append(f"category = ${param_count}")
-            params.append(body.category)
-            param_count += 1
-        
+            updates.append(f"category = ${param_count}");params.append(body.category);param_count+=1
         if body.image_url is not None:
             updates.append(f"image_url = ${param_count}")
             params.append(body.image_url)
@@ -274,6 +307,13 @@ async def update_achievement(
             params.append(body.is_published)
             param_count += 1
         
+        for key in ('visibility','date_precision'):
+            value=getattr(body,key)
+            if value is not None:
+                updates.append(f"{key} = ${param_count}")
+                params.append(value)
+                param_count += 1
+
         updates.append("updated_at = NOW()")
         
         if not updates:
@@ -299,7 +339,7 @@ async def delete_achievement(
 ) -> dict:
     """Delete an achievement"""
     # Check if user has back_office or super_admin role
-    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office"])
+    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office", "admin"])
     if not has_admin_access:
         raise HTTPException(status_code=403, detail="Access denied. Admin or back office role required.")
     
@@ -339,7 +379,7 @@ async def upload_achievement_image(
 ) -> dict:
     """Upload an image for an achievement"""
     # Check if user has back_office or super_admin role
-    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office"])
+    has_admin_access = await check_user_has_any_role(user.sub, ["super_admin", "back_office", "admin"])
     if not has_admin_access:
         raise HTTPException(status_code=403, detail="Access denied. Admin or back office role required.")
     

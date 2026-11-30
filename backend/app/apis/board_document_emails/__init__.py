@@ -33,60 +33,11 @@ LOGO_URL = get_static_asset_url("logo.png")
 
 
 def build_email_template(hero_title: str, greeting: str, main_content: str, cta_button_text: str = None, cta_button_url: str = None) -> str:
-    """Build standardized Citizen Bank email template."""
-    from datetime import datetime
-    
-    cta_html = ""
-    if cta_button_text and cta_button_url:
-        cta_html = f'''
-        <div style="margin: 30px 0; text-align: center;">
-            <a href="{cta_button_url}" style="display: inline-block; background-color: {BRAND_PINK}; color: white; padding: 14px 28px; text-decoration: none; border-radius: 5px; font-weight: bold; font-size: 16px;">{cta_button_text}</a>
-        </div>
-        '''
-    
-    current_year = datetime.now().year
-    
-    return f'''
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Citizen Bank</title>
-</head>
-<body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f4f4f4;">
-    <div style="max-width: 600px; margin: 0 auto; background-color: white; border-radius: 8px; overflow: hidden; box-shadow: 0 0 10px rgba(0,0,0,0.1);">
-        <!-- Header -->
-        <div style="background-color: {BRAND_PURPLE}; padding: 20px; text-align: center;">
-            <img src="{LOGO_URL}" alt="Citizen Bank" style="max-width: 180px; height: auto;">
-        </div>
-        
-        <!-- Hero -->
-        <div style="background: {BRAND_GRADIENT}; padding: 40px 20px; text-align: center; color: white;">
-            <h1 style="margin: 0; font-size: 32px;">{hero_title}</h1>
-        </div>
-        
-        <!-- Content -->
-        <div style="padding: 30px 20px; color: #333;">
-            <h2 style="color: {BRAND_PURPLE}; font-size: 24px; margin-top: 0;">{greeting}</h2>
-            {main_content}
-            {cta_html}
-        </div>
-        
-        <!-- Footer -->
-        <div style="background-color: {BRAND_PURPLE}; color: white; padding: 20px; text-align: center; font-size: 12px;">
-            <p style="margin: 0;">&copy; {current_year} Citizen Bank. All Rights Reserved.</p>
-            <p style="margin: 5px 0 0 0;">123 Financial Ave, Maseru, Lesotho | <a href="{get_frontend_path('/contact')}" style="color: white;">Contact Us</a></p>
-        </div>
-    </div>
-</body>
-</html>
-    '''
+    from app.libs.email_brand import render_email,button
+    content=f'<p>{greeting}</p>'+main_content
+    if cta_button_text and cta_button_url:content+=button(cta_button_text,cta_button_url)
+    return render_email(hero_title,content,label='BOARD & GOVERNANCE')
 
-
-# ============================================================================
-# EMAIL TEMPLATE FUNCTIONS
-# ============================================================================
 
 def create_document_request_email(
     recipient_name: str,

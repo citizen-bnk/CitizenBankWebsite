@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import {useUser} from '@stackframe/react';
+import {auth} from 'app/auth';
+import { useState, useEffect, useRef } from 'react';
 import { Calendar, Award, Building2, Trophy, Users, Handshake, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +18,8 @@ interface Achievement {
   image_url: string | null;
   display_order: number;
   is_published: boolean;
+  visibility?:string;
+  date_precision?:string;
 }
 
 interface Props {
@@ -56,36 +60,44 @@ const categoryConfig = {
 };
 
 export function AchievementsTimeline({ filterCategory }: Props) {
-  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const user=useUser();
+  const requestVersion=useRef(0);
+  const [achievementOwner,setAchievementOwner]=useState<string|null>(null);
+  const [storedAchievements, setAchievements] = useState<Achievement[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(filterCategory || null);
 
+  const achievements=storedAchievements.filter(a=>a.visibility==='public'||(!a.visibility)||(Boolean(user)&&achievementOwner===user?.id));
   useEffect(() => {
     loadAchievements();
-  }, [selectedCategory]);
+    return ()=>{requestVersion.current++;};
+  }, [selectedCategory,user?.id]);
 
   const loadAchievements = async () => {
+    const version=++requestVersion.current;
+    setAchievements([]);
     try {
       setLoading(true);
       const params = selectedCategory ? { category: selectedCategory } : {};
-      const response = await apiClient.get_timeline(params);
+      const response = await fetch('/api/achievements/'+(user?'member-timeline':'timeline')+(selectedCategory?'?category='+encodeURIComponent(selectedCategory):''),{cache:'no-store',headers:user?{Authorization:await auth.getAuthHeaderValue()}:{}});
+      if(!response.ok)throw Error('Achievements are temporarily unavailable.');
       const data = await response.json();
-      setAchievements(data.achievements);
+      if(version===requestVersion.current){setAchievementOwner(user?.id||null);setAchievements(data.achievements);}
     } catch (error: any) {
       console.error('Error loading achievements:', error);
       toast.error('Failed to load achievements');
     } finally {
-      setLoading(false);
+      if(version===requestVersion.current)setLoading(false);
     }
   };
 
-  const formatDate = (dateString: string) => {
+  const formatDate = (dateString: string, precision?:string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
-      month: 'long',
-      day: 'numeric'
+      ...(precision!=='year'?{month:'long' as const}:{}),
+      ...(precision!=='month'&&precision!=='year'?{day:'numeric' as const}:{})
     });
   };
 
@@ -206,7 +218,7 @@ export function AchievementsTimeline({ filterCategory }: Props) {
                                   </Badge>
                                   <span className="flex items-center gap-1 text-sm text-gray-500">
                                     <Calendar className="h-4 w-4" />
-                                    {formatDate(achievement.achievement_date)}
+                                    {formatDate(achievement.achievement_date,achievement.date_precision)}
                                   </span>
                                 </div>
                               </div>

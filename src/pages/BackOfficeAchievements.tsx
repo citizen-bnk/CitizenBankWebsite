@@ -17,7 +17,8 @@ import { Award, Plus, Edit, Trash2, Upload, ArrowLeft, Calendar, Image as ImageI
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { Achievement, CreateAchievementRequest, UpdateAchievementRequest } from 'types';
+import type { Achievement as StoredAchievement } from 'types';
+type Achievement=StoredAchievement & {visibility?:string;date_precision?:string;source_notes?:string};
 
 export default function BackOfficeAchievements() {
   const navigate = useNavigate();
@@ -39,6 +40,8 @@ export default function BackOfficeAchievements() {
     image_url: string;
     display_order: number;
     is_published: boolean;
+    visibility: string;
+    date_precision: string;
   }>({
     title: '',
     description: '',
@@ -46,6 +49,8 @@ export default function BackOfficeAchievements() {
     category: 'milestone',
     image_url: '',
     display_order: 0,
+    visibility: 'public',
+    date_precision: 'day',
     is_published: false
   });
 
@@ -78,12 +83,14 @@ export default function BackOfficeAchievements() {
         return;
       }
 
-      const request: CreateAchievementRequest = {
+      const request = {
         title: formData.title,
         description: formData.description,
         achievement_date: formData.achievement_date,
         category: formData.category,
         display_order: formData.display_order,
+        visibility:formData.visibility,
+        date_precision:formData.date_precision,
         is_published: formData.is_published
       };
 
@@ -111,12 +118,14 @@ export default function BackOfficeAchievements() {
         return;
       }
 
-      const request: UpdateAchievementRequest = {
+      const request = {
         title: formData.title,
         description: formData.description,
         achievement_date: formData.achievement_date,
         category: formData.category,
         display_order: formData.display_order,
+        visibility:formData.visibility,
+        date_precision:formData.date_precision,
         is_published: formData.is_published
       };
 
@@ -191,6 +200,8 @@ export default function BackOfficeAchievements() {
       achievement_date: achievement.achievement_date,
       category: achievement.category,
       display_order: achievement.display_order,
+      visibility:achievement.visibility||'public',
+      date_precision:achievement.date_precision||'day',
       is_published: achievement.is_published
     });
     setShowEditDialog(true);
@@ -209,7 +220,9 @@ export default function BackOfficeAchievements() {
       category: 'milestone',
       image_url: '',
       display_order: 0,
-      is_published: false
+      visibility: 'public',
+    date_precision: 'day',
+    is_published: false
     });
     setSelectedAchievement(null);
   };
@@ -267,7 +280,7 @@ export default function BackOfficeAchievements() {
                 Achievements Management
               </h1>
               <p className="text-lg text-slate-600 dark:text-slate-300">
-                Manage historical milestones and achievements
+                Manage achievements, publication and audience access
               </p>
             </div>
             
@@ -363,7 +376,7 @@ export default function BackOfficeAchievements() {
                         <TableCell>
                           {getCategoryBadge(achievement.category)}
                         </TableCell>
-                        <TableCell>{achievement.display_order}</TableCell>
+                        <TableCell>{achievement.display_order}<Badge variant="outline" className="ml-2">{achievement.visibility||'public'}</Badge></TableCell>
                         <TableCell>
                           {achievement.is_published ? (
                             <Badge className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
@@ -513,6 +526,8 @@ export default function BackOfficeAchievements() {
               </p>
             </div>
             
+            <div><Label>Audience</Label><Select value={formData.visibility} onValueChange={visibility=>setFormData({...formData,visibility})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{[['public','Public website'],['authenticated','Signed-in users'],['investors','Investors and shareholders'],['board','Board members'],['staff','Internal staff only']].map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select><p className="text-xs text-slate-500 mt-2">Publishing respects this audience. Unpublished records stay in administration.</p></div>
+            <div><Label>Date accuracy</Label><Select value={formData.date_precision} onValueChange={date_precision=>setFormData({...formData,date_precision})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="day">Exact date</SelectItem><SelectItem value="month">Month only</SelectItem><SelectItem value="year">Year only</SelectItem></SelectContent></Select></div>
             <div className="flex items-center gap-2">
               <Switch
                 id="published"
@@ -621,6 +636,8 @@ export default function BackOfficeAchievements() {
               />
             </div>
             
+            <div><Label>Audience</Label><Select value={formData.visibility} onValueChange={visibility=>setFormData({...formData,visibility})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent>{[['public','Public website'],['authenticated','Signed-in users'],['investors','Investors and shareholders'],['board','Board members'],['staff','Internal staff only']].map(([value,label])=><SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select><p className="text-xs text-slate-500 mt-2">Publishing respects this audience. Unpublished records stay in administration.</p></div>
+            <div><Label>Date accuracy</Label><Select value={formData.date_precision} onValueChange={date_precision=>setFormData({...formData,date_precision})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="day">Exact date</SelectItem><SelectItem value="month">Month only</SelectItem><SelectItem value="year">Year only</SelectItem></SelectContent></Select></div>
             <div className="flex items-center gap-2">
               <Switch
                 id="edit-published"
