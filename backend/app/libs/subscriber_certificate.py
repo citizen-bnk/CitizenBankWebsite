@@ -9,11 +9,9 @@ ASSETS=Path(__file__).resolve().parents[1]/'assets'
 def subscriber_certificate(holder,quantity,reference,date_label,pending_safe=False,unpaid=False,share_class='B',preview=True):
     if not isinstance(quantity,int) or quantity<=0:raise ValueError('A confirmed positive quantity is required.')
     if not holder or not reference:raise ValueError('Subscriber and reference are required.')
-    reader=PdfReader(ASSETS/'subscriber-certificate-template.pdf');writer=PdfWriter();writer.clone_document_from_reader(reader)
-    writer.remove_annotations(subtypes='/Widget')
-    from pypdf.generic import NameObject
-    writer.root_object.pop(NameObject('/AcroForm'),None)
+    writer=PdfWriter();writer.add_blank_page(width=842,height=596)
     page=writer.pages[0];overlay=BytesIO();c=canvas.Canvas(overlay,pagesize=(842,596))
+    c.drawImage(str(ASSETS/'subscriber-certificate-artwork.png'),0,0,width=842,height=596)
     def text(value,x,y,width,size=16):
         value=str(value).replace('\n',' ').replace('\r',' ')
         while stringWidth(value,'Helvetica-Bold',size)>width and size>7:size-=.5

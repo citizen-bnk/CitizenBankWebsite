@@ -7,6 +7,7 @@ def test_safe_preview_uses_supplied_artwork_and_pending_stamp():
     data=subscriber_certificate('Example Member',1000,'CB36-01','Pending',pending_safe=True)
     pdf=PdfReader(BytesIO(data));text=pdf.pages[0].extract_text()
     assert 'Example Member' in text and '1,000' in text and 'CB36-01' in text
+    assert 'FULLY PAID ORDINARY' not in text
     assert 'SAFE REFERENCE UNITS' in text and 'UNSIGNED PREVIEW' in text
     assert pdf.metadata.subject=='SAFE conversion pending'
     assert len(pdf.pages[0].images)>0
