@@ -560,7 +560,7 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
         sub = await conn.fetchrow("""
             SELECT subscription_id, user_id, full_name, email,
                    num_shares, certificate_number, certificate_issued_date,
-                   created_at
+                   created_at, instrument_type, amount_paid, total_amount, share_class
             FROM share_subscriptions
             WHERE subscription_id = $1
         """, subscription_id)
@@ -569,8 +569,10 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
             raise HTTPException(status_code=404, detail="Subscription not found")
         
         # Verify ownership - user must own the subscription
-        if sub['user_id'] != user.sub and sub['email'] != user.email:
-            raise HTTPException(status_code=403, detail="Access denied")
+        if sub['user_id'] != user.sub and not await check_user_has_any_role(user.sub,['super_admin','admin','back_office']):
+            raise HTTPException(status_code=403, detail="This subscription belongs to another investor.")
+        if not sub['num_shares'] or sub['num_shares']<=0:
+            raise HTTPException(status_code=409,detail="Confirm the subscription quantity before preparing a certificate.")
         
         # Generate certificate number for preview (use actual if exists, otherwise temp)
         cert_number = sub['certificate_number'] or f"PREVIEW-{subscription_id[:8].upper()}"
@@ -581,22 +583,20 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
         else:
             issue_date_str = datetime.now().strftime('%d %B %Y')
         
-        # Generate PDF using the proven fill_pdf_template_for_viewing function
-        pdf_bytes = await run_in_threadpool(
-            fill_pdf_template_for_viewing,
-            shareholder_name=sub['full_name'],
-            num_shares=sub['num_shares'],
-            certificate_number=cert_number,
-            issue_date=issue_date_str,
-            flatten=True
-        )
-        
+        from app.libs.subscriber_certificate import subscriber_certificate
+        pending_safe='safe' in str(sub.get('instrument_type') or '').lower()
+        pdf_bytes=await run_in_threadpool(subscriber_certificate,sub['full_name'],sub['num_shares'],cert_number,
+            issue_date_str if sub['certificate_issued_date'] else 'Pending',pending_safe,
+            float(sub.get('amount_paid') or 0)<float(sub.get('total_amount') or 0),sub.get('share_class') or 'B',True)
+
         # Return PDF with appropriate headers
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={
-                "Content-Disposition": f"inline; filename=certificate_{cert_number}.pdf"
+                "Content-Disposition": 'inline; filename="citizen-certificate.pdf"',
+                "Cache-Control":"private, no-store",
+                "X-Content-Type-Options":"nosniff"
             }
         )
 
