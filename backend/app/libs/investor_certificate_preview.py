@@ -10,6 +10,6 @@ TEMPLATE_SOURCE = 'https://drive.google.com/file/d/1K0ICAxD2MeuKqQ_f0INBbIWHj0pe
 TEMPLATE = Path(__file__).resolve().parents[1] / 'assets' / 'share-certificate-template.pdf'
 
 
-def preview_certificate(holder: str, quantity: int, reference: str, source_date: str, pending_safe: bool) -> bytes:
+def preview_certificate(holder: str, quantity: int, reference: str, source_date: str, pending_safe: bool, sample: bool=False) -> bytes:
     from app.libs.subscriber_certificate import subscriber_certificate
-    return subscriber_certificate(holder,quantity,reference,'Pending',pending_safe=pending_safe,preview=True)
+    return subscriber_certificate(holder,quantity,reference,'Pending',pending_safe=pending_safe,preview=True,sample=sample)

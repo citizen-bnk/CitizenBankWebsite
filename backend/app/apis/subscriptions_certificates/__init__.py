@@ -560,7 +560,7 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
         sub = await conn.fetchrow("""
             SELECT subscription_id, user_id, full_name, email,
                    num_shares, certificate_number, certificate_issued_date,
-                   created_at, instrument_type, amount_paid, total_amount, share_class
+                   created_at, instrument_type, amount_paid, total_amount, share_class,investor_person_id,source_reference
             FROM share_subscriptions
             WHERE subscription_id = $1
         """, subscription_id)
@@ -571,6 +571,15 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
         # Verify ownership - user must own the subscription
         if sub['user_id'] != user.sub and not await check_user_has_any_role(user.sub,['super_admin','admin','back_office']):
             raise HTTPException(status_code=403, detail="This subscription belongs to another investor.")
+        evidence=await conn.fetchrow('''SELECT evidence_key FROM investor_certificate_evidence
+            WHERE person_id=$1 AND reference=$2 AND match_status!='review'
+            ORDER BY (source_kind='dossier') DESC,reviewed_at DESC,evidence_key LIMIT 1''',sub['investor_person_id'],sub['source_reference'])
+        if evidence:
+            from app.libs.certificate_evidence import reviewed_certificate
+            pdf=await reviewed_certificate(conn,sub['investor_person_id'],evidence['evidence_key'])
+            return Response(pdf,media_type='application/pdf',headers={
+                'Content-Disposition':'inline; filename="citizen-certificate.pdf"',
+                'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
         if not sub['num_shares'] or sub['num_shares']<=0:
             raise HTTPException(status_code=409,detail="Confirm the subscription quantity before preparing a certificate.")
         
@@ -584,10 +593,13 @@ async def certificates_preview_certificate(subscription_id: str, user: Authorize
             issue_date_str = datetime.now().strftime('%d %B %Y')
         
         from app.libs.subscriber_certificate import subscriber_certificate
+        from app.libs.certificate_evidence import requires_sample
+        unpaid=float(sub.get('amount_paid') or 0)<float(sub.get('total_amount') or 0)
+        sample=await requires_sample(conn,sub['investor_person_id'],sub['source_reference'],unpaid)
         pending_safe='safe' in str(sub.get('instrument_type') or '').lower()
         pdf_bytes=await run_in_threadpool(subscriber_certificate,sub['full_name'],sub['num_shares'],cert_number,
             issue_date_str if sub['certificate_issued_date'] else 'Pending',pending_safe,
-            float(sub.get('amount_paid') or 0)<float(sub.get('total_amount') or 0),sub.get('share_class') or 'B',True)
+            unpaid,sub.get('share_class') or 'B',True,sample)
 
         # Return PDF with appropriate headers
         return Response(

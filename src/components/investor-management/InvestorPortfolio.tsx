@@ -11,6 +11,7 @@ type Portfolio = {
   source_evidence?:{source_sheet:string;source_row:number;source_date:string;source_url:string;source_data:Record<string,string>;review_status:string;review_note:string}[];
   source_documents:{title:string;source_url:string;review_note:string}[];
   template_source:string;
+  certificate_evidence?:{evidence_key:string;reference:string;filename:string;source_kind:string;stamp_status:string;sample_required:boolean;match_status:string;review_note:string;email_evidence:{date:string;to:string[];subject:string}[]}[];
 };
 
 async function action(operation:string,data:Record<string,unknown>) {
@@ -94,6 +95,14 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
       <h3>Reconciliation evidence</h3>
       {(portfolio.source_evidence||[]).filter(e=>e.source_sheet!=='DOCUMENT_INDEX').map(e=><details className="activity-row" key={e.source_sheet+e.source_row}><summary>{e.source_sheet.replaceAll('_',' ')} · Row {e.source_row}</summary><p>{e.review_note}</p><dl>{Object.entries(e.source_data).filter(([,v])=>v).map(([key,value])=><div key={key} style={{marginBlock:'.65rem',overflowWrap:'anywhere'}}><dt><strong>{key}</strong></dt><dd>{String(value)}</dd></div>)}</dl><a className="button" href={e.source_url} target="_blank" rel="noreferrer">View source workbook</a></details>)}
       <h3>Source certificate documents</h3>
+      {(portfolio.certificate_evidence||[]).map(record=><article className="activity-row" key={record.evidence_key}>
+        <strong>{record.reference} · {record.match_status==='review'?'Historical copy · review':record.sample_required?'SAMPLE':'Stamped · payment confirmed'}</strong>
+        <small>{record.source_kind==='dossier'?'Investor dossier':'Emailed copy'} · SAFE conversion remains pending</small>
+        <p>{record.review_note}</p>
+        {record.email_evidence.map((mail,index)=><small key={index}>Sent {new Date(mail.date).toLocaleDateString()} · {mail.to.join(', ')}</small>)}
+        {!record.email_evidence.length&&<small>No matching outgoing certificate email found.</small>}
+        <button className="button" disabled={busy} onClick={()=>void certificate({evidence_key:record.evidence_key})}>{record.sample_required?'View sample certificate':record.match_status==='review'?'View historical copy':'View stamped certificate'}</button>
+      </article>)}
       {(portfolio.source_documents||[]).map(document=><article className="activity-row" key={document.source_url}><strong>{document.title}</strong><small>{document.review_note}</small><a className="button" href={document.source_url} target="_blank" rel="noreferrer">Open source document</a></article>)}
       <h3>Issued certificates</h3>
       {portfolio.certificates.map(c=><article className="activity-row" key={c.certificate_number}><strong>{c.certificate_number}</strong><small>{number(c.shares_count)} shares · {c.status}</small><button className="button" disabled={busy} onClick={()=>void certificate({certificate_number:c.certificate_number})}>View certificate</button></article>)}

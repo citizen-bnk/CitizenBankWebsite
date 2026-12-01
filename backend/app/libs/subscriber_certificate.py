@@ -6,7 +6,7 @@ from reportlab.pdfgen import canvas
 from reportlab.pdfbase.pdfmetrics import stringWidth
 ASSETS=Path(__file__).resolve().parents[1]/'assets'
 
-def subscriber_certificate(holder,quantity,reference,date_label,pending_safe=False,unpaid=False,share_class='B',preview=True):
+def subscriber_certificate(holder,quantity,reference,date_label,pending_safe=False,unpaid=False,share_class='B',preview=True,sample=False):
     if not isinstance(quantity,int) or quantity<=0:raise ValueError('A confirmed positive quantity is required.')
     if not holder or not reference:raise ValueError('Subscriber and reference are required.')
     writer=PdfWriter();writer.add_blank_page(width=842,height=596)
@@ -29,13 +29,16 @@ def subscriber_certificate(holder,quantity,reference,date_label,pending_safe=Fal
     elif share_class not in ('B','Class B'):
         c.setFillColorRGB(1,1,1);c.rect(200,267,400,25,fill=1,stroke=0)
         text('FULLY PAID ORDINARY CLASS '+str(share_class).replace('Class ','')+' SHARES',220,276,370,13)
-    if pending_safe:
+    if pending_safe and not sample:
         c.drawImage(str(ASSETS/'safe-conversion-pending.png'),610,150,width=145,height=145,preserveAspectRatio=True,mask='auto')
     if pending_safe or share_class not in ('B','Class B'):
         c.setFillColorRGB(1,1,1);c.rect(79,188,110,16,fill=1,stroke=0)
         text('SAFE reference units' if pending_safe else 'Class '+str(share_class).replace('Class ','' )+' Shares',80,192,108,10)
     if preview:
         text('UNSIGNED PREVIEW - NOT ISSUED',275,91,310,11)
-    status='SAFE conversion pending' if pending_safe else 'Payment pending' if unpaid else 'Subscription preview' if preview else 'Certificate'
+    if sample:
+        c.saveState();c.translate(421,298);c.rotate(25);c.setFillColorRGB(.65,.08,.12)
+        c.setFillAlpha(.24);c.setFont('Helvetica-Bold',100);c.drawCentredString(0,0,'SAMPLE');c.restoreState()
+    status='Sample certificate' if sample else 'SAFE conversion pending' if pending_safe else 'Payment pending' if unpaid else 'Subscription preview' if preview else 'Certificate'
     c.save();overlay.seek(0);page.merge_page(PdfReader(overlay).pages[0]);writer.add_metadata({'/Title':'Citizen Bank '+status,'/Subject':status,'/Producer':'Citizen Bank controlled certificate renderer'})
     output=BytesIO();writer.write(output);return output.getvalue()

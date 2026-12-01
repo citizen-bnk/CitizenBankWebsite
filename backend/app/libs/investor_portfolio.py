@@ -52,10 +52,14 @@ async def investor_portfolio(person_id):
         documents=await conn.fetch('SELECT title,source_url,review_note FROM investor_documents WHERE person_id=$1 ORDER BY title',key)
         evidence=await conn.fetch('''SELECT source_sheet,source_row,source_date,source_url,source_data,review_note,review_status
             FROM investor_source_records WHERE person_id=$1 ORDER BY source_sheet,source_row''',key)
+        certificate_evidence=await conn.fetch('''SELECT evidence_key,reference,filename,source_kind,stamp_status,
+            sample_required,match_status,email_evidence,review_note FROM investor_certificate_evidence
+            WHERE person_id=$1 ORDER BY reference,source_kind,filename''',key)
     return {'person_id':str(key),'name':profile['display_name'],'email':profile['contact_email'],
         'contact_status':profile['contact_status'],'activation_status':profile['activation_status'],
         'holdings':[dict(row) for row in holdings],'subscriptions':[dict(row) for row in subscriptions],
         'source_evidence':[{**dict(row),'source_data':json.loads(row['source_data']) if isinstance(row['source_data'],str) else row['source_data']} for row in evidence],
+        'certificate_evidence':[{**dict(row),'email_evidence':json.loads(row['email_evidence']) if isinstance(row['email_evidence'],str) else row['email_evidence']} for row in certificate_evidence],
         'certificates':[dict(row) for row in certificates],'source_documents':[dict(row) for row in documents],'template_source':TEMPLATE_SOURCE}
 
 
@@ -67,7 +71,10 @@ async def certificate_response(data,actor):
         if not profile:
             raise HTTPException(404,'Investor profile unavailable.')
         certificate=data.get('certificate_number')
-        if certificate:
+        if data.get('evidence_key'):
+            from app.libs.certificate_evidence import reviewed_certificate
+            pdf=await reviewed_certificate(conn,key,data['evidence_key'])
+        elif certificate:
             if not isinstance(certificate,str) or len(certificate)>80:
                 raise HTTPException(422,'Select a certificate.')
             stored=await conn.fetchrow("""SELECT pdf_storage_key,status FROM share_certificates
@@ -87,9 +94,11 @@ async def certificate_response(data,actor):
                 WHERE person_id=$1 AND source_row=$2 AND source_sheet=$3""",key,line,sheet)
             if not row or row['reconciliation_status'] in ('excluded','withdrawn') or row['quantity']<=0:
                 raise HTTPException(409,'This portfolio record is not available for a certificate preview.')
+            from app.libs.certificate_evidence import requires_sample
+            sample=await requires_sample(conn,key,row['reference'],unpaid=True)
             pdf=await run_in_threadpool(preview_certificate,profile['display_name'],row['quantity'],
                 row['reference'] or 'WORKING-'+str(key)[:8]+'-'+str(line),
-                str(row['source_date']),row['kind']!='member_register')
+                str(row['source_date']),row['kind']!='member_register',sample)
         await conn.execute("""INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
             VALUES($1,'investor.certificate_previewed','person',$2,'{}'::jsonb)""",actor.sub,str(key))
     return Response(pdf,media_type='application/pdf',headers={
