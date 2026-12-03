@@ -14,17 +14,19 @@ FOLLOW_UP_DAYS = (10, 30)
 
 async def _sync(conn):
     """Refresh the next action without restarting a contact's message count."""
-    invitations = await conn.fetch("""SELECT DISTINCT ON (lower(trim(email)))
+    invitations = await conn.fetch("""WITH latest AS (
+        SELECT DISTINCT ON (lower(trim(email))) * FROM invitations
+        WHERE role='investor' AND status IN ('pending','sent','accepted')
+          AND email IS NOT NULL AND trim(email)<>''
+        ORDER BY lower(trim(email)),created_at DESC LIMIT 500
+    ) SELECT
         i.id,lower(trim(i.email)) AS email,i.full_name,i.token,i.status,
         coalesce(i.sent_at,delivery.sent_at) AS sent_at,i.accepted_at,i.expires_at
-        FROM invitations i JOIN LATERAL (
+        FROM latest i JOIN LATERAL (
             SELECT q.sent_at FROM email_queue q WHERE lower(q.recipient_email)=lower(i.email)
               AND q.status='sent' AND q.body_html LIKE '%'||i.token||'%'
             ORDER BY q.sent_at DESC LIMIT 1
-        ) delivery ON true
-        WHERE i.role='investor' AND i.status IN ('pending','sent','accepted')
-        AND i.email IS NOT NULL AND trim(i.email)<>''
-        ORDER BY lower(trim(i.email)),i.created_at DESC LIMIT 500""")
+        ) delivery ON true""")
     for invite in invitations:
         if invite['status'] in ('pending','sent'):
             if not invite['sent_at']:
