@@ -17,7 +17,8 @@ export async function onboardingRequest(data:Record<string,unknown>) {
 }
 
 export function AccountRecovery() {
-  const [email,setEmail]=useState('');
+  const [params]=useSearchParams();
+  const [email,setEmail]=useState(params.get('email')||'');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');

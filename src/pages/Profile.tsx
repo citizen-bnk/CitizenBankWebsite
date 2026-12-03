@@ -1,5 +1,7 @@
 import {ProfileCV} from '@/components/ProfileCV';
 import {InvestorSignatureSection} from '@/components/InvestorSignatureSection';
+import {ProfileQuestionChat} from '@/components/ProfileQuestionChat';
+import {InvestorReminderSettings} from '@/components/InvestorReminderSettings';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useState, useEffect } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -214,6 +216,8 @@ const Profile = () => {
           onBackClick={() => navigate(-1)}
         />
 
+        <ProfileQuestionChat onSaved={fetchProfileData}/>
+
         <nav aria-label="Profile sections" className="mb-6 flex flex-wrap gap-3">
           {(['basic', 'standard', 'advanced'] as const).map(stage => {
             const unlocked = availableStages.includes(stage);
@@ -236,6 +240,7 @@ const Profile = () => {
             <button key={key} onClick={() => setSection(key)} className="flex items-center justify-between gap-4 rounded-xl border bg-white p-5 text-left hover:border-purple-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500"><span className="font-medium">{label}</span><span aria-hidden="true">↗</span></button>)}
         </div>
         <p className="text-xs text-gray-500 mt-4">Additional information is requested when a service needs it.</p>
+        {canSeeInvestor && activeStage === 'advanced' && <InvestorReminderSettings/>}
         <Dialog open={!!section} onOpenChange={open => !open && setSection(null)}>
           <DialogContent className="max-w-2xl max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Profile details</DialogTitle></DialogHeader>
             {section === 'contact' && <ContactInfoSection profile={profile} onEditField={openEditDialog}/>}

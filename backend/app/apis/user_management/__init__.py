@@ -212,6 +212,111 @@ async def get_profile_stages(conn: asyncpg.Connection, user_id: str) -> tuple[Li
         stages.append("advanced")
     return stages, bool(has_subscription)
 
+
+PROFILE_CHAT_QUESTIONS = {
+    'phone': ('What mobile number should we use to reach you?', 'For example, +266 5000 0000'),
+    'occupation': ('What work do you currently do?', 'For example, teacher or self-employed'),
+    'source_of_funds': ('Where will your investment funds come from?', 'For example, salary or business income'),
+    'investor_type': ('Are you investing as an individual or an organisation?', 'For example, individual'),
+    'investment_purpose': ('What is the main reason for your investment?', 'For example, long-term growth'),
+}
+
+
+async def _next_profile_chat_question(conn, user_id):
+    from app.libs.profile_progress import profile_progress
+    profile = await conn.fetchrow('SELECT * FROM user_profiles WHERE user_id=$1', user_id)
+    if not profile:
+        return None
+    stages, subscribed = await get_profile_stages(conn, user_id)
+    roles = [row['role_name'] for row in await conn.fetch('''SELECT r.role_name FROM user_roles ur
+        JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1''', user_id)]
+    missing = profile_progress(dict(profile), stages, roles, subscribed)['profile_missing_by_stage']
+    state = await conn.fetchrow('SELECT * FROM investor_profile_questions WHERE user_id=$1', user_id)
+    if state and state['snoozed_until'] and state['snoozed_until'] > datetime.now(timezone.utc):
+        return None
+    suppressed = set(state['suppressed_fields'] or []) if state else set()
+    for fields in missing.values():
+        for field in fields:
+            if field in PROFILE_CHAT_QUESTIONS and field not in suppressed:
+                prompt, hint = PROFILE_CHAT_QUESTIONS[field]
+                return {'field': field, 'prompt': prompt, 'hint': hint}
+    return None
+
+
+class ProfileChatResponse(BaseModel):
+    field: str
+    action: str
+    answer: Optional[str] = None
+
+
+@router.get('/profile-question')
+async def get_profile_question(user: AuthorizedUser):
+    conn = await get_db_connection()
+    try:
+        from app.libs.basic_profile import ensure_basic_profile
+        await ensure_basic_profile(conn, user.sub, user.email, user.name)
+        state = await conn.fetchrow('SELECT shown_date,shown_count FROM investor_profile_questions WHERE user_id=$1', user.sub)
+        today = await conn.fetchval("SELECT (now() AT TIME ZONE 'Africa/Johannesburg')::date")
+        if state and state['shown_date'] == today and state['shown_count'] >= 1:
+            return {'question': None}
+        return {'question': await _next_profile_chat_question(conn, user.sub)}
+    finally:
+        await conn.close()
+
+
+@router.post('/profile-question')
+async def answer_profile_question(request: ProfileChatResponse, user: AuthorizedUser):
+    if request.action not in ('answer', 'later', 'never') or request.field not in PROFILE_CHAT_QUESTIONS:
+        raise HTTPException(400, 'Choose answer, later or never for the displayed question.')
+    conn = await get_db_connection()
+    try:
+        async with conn.transaction():
+            await conn.execute('''INSERT INTO investor_profile_questions(user_id) VALUES($1)
+                ON CONFLICT(user_id) DO NOTHING''', user.sub)
+            state = await conn.fetchrow('SELECT * FROM investor_profile_questions WHERE user_id=$1 FOR UPDATE', user.sub)
+            question = await _next_profile_chat_question(conn, user.sub)
+            if not question or question['field'] != request.field:
+                raise HTTPException(409, 'This question has changed. Refresh your profile and try again.')
+            if request.action == 'answer':
+                value = (request.answer or '').strip()
+                if len(value) < 2 or len(value) > 240:
+                    raise HTTPException(400, 'Enter an answer between 2 and 240 characters.')
+                if request.field == 'phone' and not re.fullmatch(r'[+0-9 ()-]{7,25}', value):
+                    raise HTTPException(400, 'Enter a valid mobile number, including the country code.')
+                await conn.execute(f'''UPDATE user_profiles SET {request.field}=$2, version=version+1,
+                    updated_at=now() WHERE user_id=$1 AND ({request.field} IS NULL OR trim({request.field})='')''', user.sub, value)
+                completion = await calculate_profile_completion(user.sub, conn)
+                await conn.execute('''UPDATE user_profiles SET profile_completion_percentage=$2,
+                    profile_completed=($2=100) WHERE user_id=$1''', user.sub, completion)
+                await write_to_outbox(conn=conn,aggregate_type=AggregateType.USER_PROFILE,
+                    aggregate_id=user.sub,event_type=EventType.PROFILE_UPDATED,
+                    payload={'user_id':user.sub,'updated_fields':[request.field],'source':'profile_chat'})
+            elif request.action == 'later':
+                await conn.execute('''UPDATE investor_profile_questions SET snoozed_until=now()+interval '7 days'
+                    WHERE user_id=$1''',user.sub)
+            else:
+                await conn.execute('''UPDATE investor_profile_questions SET suppressed_fields=
+                    array_append(suppressed_fields,$2) WHERE user_id=$1''',user.sub,request.field)
+            await conn.execute('''UPDATE investor_profile_questions SET shown_date=(now() AT TIME ZONE 'Africa/Johannesburg')::date,
+                shown_count=CASE WHEN shown_date=(now() AT TIME ZONE 'Africa/Johannesburg')::date
+                    THEN shown_count+1 ELSE 1 END,updated_at=now() WHERE user_id=$1''',user.sub)
+        return {'ok': True, 'saved': request.action == 'answer'}
+    finally:
+        await conn.close()
+
+
+class InvestorReminderPreference(BaseModel):
+    days: int
+
+
+@router.post('/investor-reminders/pause')
+async def pause_investor_reminders(request: InvestorReminderPreference, user: AuthorizedUser):
+    from app.libs.investor_engagement import pause_emails
+    try:
+        return await pause_emails(user.sub, request.days)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+
 @router.get("/profile")
 async def get_user_profile(user: AuthorizedUser) -> UserProfileResponse:
     """Get the current user's profile"""

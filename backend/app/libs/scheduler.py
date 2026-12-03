@@ -26,8 +26,8 @@ async def _lead_follow_ups():
 
 
 async def _profile_completion_reminders():
-    from app.apis.profile_completion_reminder_scheduler import process_profile_completion_reminders
-    return await process_profile_completion_reminders()
+    from app.libs.investor_engagement import process_engagement
+    return await process_engagement()
 
 
 async def _governance_email_queue():
