@@ -1,0 +1,152 @@
+CITIZEN DIGITAL LTD
+(Incorporated in the Kingdom of Lesotho)
+"Citizen Digital Bank" - in the registration process
+SIMPLE AGREEMENT FOR FUTURE EQUITY
+(SAFE NOTE)
+SAFE SUBSCRIPTION
+CITIZEN BANK (PROPOSED BANKING INSTITUTION)
+Investor:  {{INVESTOR_NAME}}
+Reference:  {{REFERENCE}}
+Investment Amount: {{CURRENCY}} {{AMOUNT}}
+Date:  {{PREPARED_DATE}}
+Email:  {{INVESTOR_EMAIL}}
+Telephone:  {{INVESTOR_PHONE}}
+Prepared by: Tumi Phafane - info@citizenbank.co.ls
+Naleli Road, Old Koalichaba, Maseru 100, Lesotho - REG: 99073
+PARTIES
+This Simple Agreement for Future Equity ("SAFE") is entered into between:
+CITIZEN DIGITAL LTD (PROPOSED BANKING INSTITUTION)
+A company incorporated in the Kingdom of Lesotho, registration number 99073 ("the Company")
+and
+{{INVESTOR_NAME}}
+Lesotho National ID Number:  {{INVESTOR_ID}}
+Address:  {{INVESTOR_ADDRESS}}
+("the Investor")
+collectively referred to as the "Parties".
+1. PURPOSE OF AGREEMENT
+The purpose of this SAFE Note is to record the Investor's commitment to provide early-stage strategic capital to support the establishment, regulatory approval process, and operational mobilisation of the Citizen Bank project.
+The Company is being developed as a regulated financial institution intended to become a strategic banking platform supporting:
+Digital banking services;
+Payment infrastructure;
+Cross-border financial services;
+Institutional banking relationships;
+Strategic investment flows and project financing.
+2. RECITALS
+WHEREAS the Company is establishing Citizen Digital as a designated commercial bank, a proposed regulated banking institution in the Kingdom of Lesotho;
+WHEREAS the Company is pursuing the necessary approvals, licensing, regulatory compliance, and operational readiness requirements required to establish a licensed bank;
+WHEREAS the Investor wishes to provide strategic capital to support the establishment and development of Citizen Digital Ltd into a bank;
+WHEREAS the Parties wish to record the investment as a future equity instrument whereby the Investor shall receive shares upon the occurrence of a Conversion Event.
+WHEREAS the Company is currently in a pre-licensing stage, is the designated applicant for a banking licence, and does not currently hold a banking licence from, nor carry on banking business regulated by, the Central Bank of Lesotho;
+NOW THEREFORE the Parties agree as follows:
+3. INVESTMENT COMMITMENT
+The Investor agrees to provide a total SAFE investment amount of:
+{{CURRENCY}} {{AMOUNT}}. Reference subscription price: {{CURRENCY}} {{UNIT_PRICE}} per reference share. Purchased reference shares: {{PURCHASED_UNITS}}. Conversion remains governed by Section 8.
+Early-stage strategic capital conditions may apply. The investment shall be made into the Company in accordance with the agreed funding schedule.
+4. INVESTMENT PURPOSE
+The investment proceeds shall be applied toward the establishment and development of Citizen Digital Ltd into a future bank, including:
+Banking licence application;
+Regulatory preparation;
+Compliance framework;
+Technology infrastructure;
+Core banking systems;
+Corporate governance;
+Staffing and operational mobilisation;
+Regulatory capital requirements.
+5. PAYMENT TERMS AND BANKING DETAILS
+The Investor agrees to remit the Investment Amount by electronic funds transfer (EFT) to one of the Company's bank accounts below. The Investor may choose whichever account is more convenient to their banking jurisdiction.
+Option A - Lesotho Account (recommended for Lesotho-based payments)
+Bank: First National Bank Lesotho
+Account Name: Citizen Digital Ltd
+Account Number: 63191726365
+Branch Code: 280061
+SWIFT Code: FIRNLSMX
+Option B - South Africa Account (recommended for South Africa-based payments)
+Bank: First National Bank South Africa
+Account Name: Citizen Pay (Pty) Ltd
+Account Number: 63187396221
+Branch Code: 250655
+This account is held by Citizen Pay (Pty) Ltd, the incorporating shareholder of Citizen Digital Ltd. Funds received here are recorded and allocated against the Investor's SAFE Note with Citizen Digital Ltd.
+5.1 Payment Reference: every remittance must carry the reference below, without which the Company cannot identify and allocate the payment:
+{{REFERENCE}}
+5.2 Proof of Payment: the Investor shall retain proof of payment (bank confirmation or transfer receipt) and provide a copy to the Company for verification and recording.
+5.3 Instalment Payments: the Investor is permitted and encouraged to remit the Investment Amount in instalments of any size and frequency, at their own pace, rather than as a single lump sum. There is no requirement or pressure to pay in full immediately - the only requirement is that the full amount is received before the deadline in clause 5.4.
+5.4 CBL Application Deadline: because payment must be received before the Company submits its banking licence application to the Central Bank of Lesotho, a fixed 30-day payment window does not apply. Instead, the Company shall notify the Investor in writing of the anticipated CBL application submission date, with at least 30 days' advance notice, and the full Investment Amount must be received by the Company no later than 5 business days before that submission date.
+5.5 Payment Tracking: the Company shall record each instalment received and provide the Investor with written confirmation of each remittance, including the amount received and the cumulative balance outstanding. {{PAYMENT_SUMMARY}}
+5.6 Currency: payment in South African Rand to the South Africa account, or the equivalent in Lesotho Loti to the Lesotho account, is acceptable at the Company's discretion. The Company shall confirm the amount and currency received upon each payment.
+6. NATURE OF SAFE INVESTMENT
+The Parties acknowledge and agree that:
+6.1 This SAFE is not a loan.
+6.2 The Investor shall not receive interest payments.
+6.3 The Company shall not be required to repay the investment except where expressly agreed in writing.
+6.4 The Investor's return shall be through conversion into equity ownership.
+7. CONVERSION EVENT
+The SAFE shall automatically convert into equity upon the occurrence of any of the following:
+7.1 Banking Licence Approval - the granting of a banking licence to Citizen Digital Ltd by the Central Bank of Lesotho or relevant regulatory authority; OR
+7.2 Qualified Equity Financing - a future investment transaction where the Company issues shares to investors; OR
+7.3 Strategic Transaction - any merger, acquisition, restructuring, or strategic investment event approved by the Parties.
+8. CONVERSION TERMS
+Upon conversion, the Investor shall receive shares in the Company or its successor banking entity. The number and class of shares issued shall be determined based on:
+The agreed valuation of the Company;
+The applicable financing round terms;
+The agreed investor allocation.
+The Parties shall execute all necessary shareholder agreements and corporate documents required to complete the conversion.
+9. UNPAID INVESTMENT - CLAWBACK PROVISION
+9.1 Condition of Conversion: the Investor's conversion rights under this SAFE are conditional on the Investment Amount actually received by the Company by the deadline in clause 5.4 (5 business days before the CBL application submission date).
+9.2 Full Non-Payment: if no part of the Investment Amount has been received by that deadline, this SAFE shall automatically lapse, the Investor shall acquire no rights of any kind, and the full share allocation reserved for the Investor shall revert to the Company's available share pool.
+9.3 Partial Payment - Clawback: if only part of the Investment Amount has been received by that deadline, conversion under Section 7 shall apply only to the proportion actually received. By way of example, if 50% of the committed amount has been received, the Investor shall be entitled to 50% of the committed shares on conversion.
+9.4 Reversion to Pool: the unpaid balance, and the shares corresponding to that unpaid balance, shall be automatically clawed back into the Company's available share pool and may be offered, allocated and issued to a new or existing investor at the Company's discretion, free of any claim by the Investor.
+9.5 No Refund or Carry-Forward: the Company shall not refund any amount paid, and no unpaid portion shall be carried forward, credited, or treated as owing in any future round or conversion event, except as required by law.
+9.6 Notice Before Clawback: the Company shall give the Investor written notice of the approaching deadline and of the amount outstanding before any clawback under this Section takes effect, and may, at its sole discretion, grant a short final extension where the Investor has shown good faith by making partial payment.
+In short: pay in instalments at your own pace, but only the amount actually received by the deadline converts into shares - any shortfall is released back to the pool and may be taken up by another investor.
+10. INVESTOR RIGHTS
+Prior to conversion, the Investor shall have:
+Confirmation of investment receipt;
+Updates regarding regulatory progress;
+Access to agreed investment information;
+Notice of material corporate events.
+After conversion, the Investor shall receive:
+Shareholder rights;
+Voting rights applicable to the share class issued;
+Rights under the Company's shareholder agreements;
+A share certificate bearing a CONVERTED SAFE NOTE stamp.
+Until a Conversion Event occurs and the Investor is entered in the register of members, the Investor is not a member of the Company and holds no voting entitlement. Any share certificate issued before conversion bears a SAFE NOTE CONVERSION PENDING stamp and represents conditional equity only - not redeemable and not transferable.
+11. BANKING PLATFORM STRATEGIC PURPOSE
+The Parties acknowledge that the Citizen Bank project is intended to become a strategic financial institution supporting:
+Tafari Capital investment projects;
+Infrastructure financing;
+Development funding;
+Institutional transactions;
+Treasury management;
+Cross-border payments;
+Financial inclusion initiatives.
+12. REPRESENTATIONS BY INVESTOR
+The Investor confirms:
+(a) The investment funds are from lawful sources;
+(b) The Investor has capacity and authority to enter into this SAFE;
+(c) The Investor understands the risks associated with early-stage investments;
+(d) The Investor will comply with all applicable KYC, AML, and regulatory requirements.
+13. REPRESENTATIONS BY COMPANY
+The Company confirms:
+(a) It is properly incorporated;
+(b) It has authority to enter into this agreement;
+(c) It intends to pursue the banking licence process;
+(d) Funds will be used for legitimate business purposes.
+14. CONFIDENTIALITY
+The Parties agree to maintain confidentiality regarding investment terms, financial information, strategic partnerships, regulatory matters and business plans.
+15. ASSIGNMENT
+The Investor may not transfer or assign this SAFE without written approval from the Company.
+16. GOVERNING LAW
+This Agreement shall be governed by the laws of the Kingdom of Lesotho.
+17. ENTIRE AGREEMENT
+This SAFE represents the entire understanding between the Parties relating to this investment. Any amendments must be made in writing and signed by both Parties.
+SIGNATURES
+Signed by the Parties on the dates set out below. Each page of this agreement is to be initialled by both Parties.
+For the Investor:
+Signature: ______________________
+Name: __________________________
+Date: ___________________________
+For Citizen Digital Ltd:
+Signature: ______________________
+Name: __________________________
+Position: _______________________
+Date: ___________________________

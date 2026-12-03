@@ -1,4 +1,5 @@
 import { checkedResponse } from '@/utils/formSubmission';
+import {InvestorSafeDocuments} from '@/components/InvestorSafeDocuments';
 
 
 
@@ -62,6 +63,7 @@ interface SubscriptionSummary {
 interface Subscription {
   id: number;
   subscription_id: string;
+  instrument_type?: string;
   share_class?: string;
   num_shares: number;
   total_amount: number;
@@ -730,6 +732,8 @@ export default function MySubscriptions() {
             </div>
           </div>
         </div>
+
+        <InvestorSafeDocuments />
 
         {loading ? (
           <div className="text-center py-12">

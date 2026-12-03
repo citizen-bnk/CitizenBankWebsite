@@ -23,6 +23,62 @@ from .profile_service import profile_service
 router = APIRouter(prefix="/platform")
 
 
+class InvestorSignatureBody(BaseModel):
+    image: str
+
+
+class PrepareSafeBody(BaseModel):
+    subscription_id: str
+    revise: bool = False
+
+
+class AuthorizeSafeBody(BaseModel):
+    document_sha256: str
+    authorize: bool
+
+
+@router.get('/investor-signature')
+async def get_investor_signature_status(user: AuthorizedUser):
+    from app.libs.investor_safe_documents import signature_status
+    return await signature_status(user.sub)
+
+
+@router.put('/investor-signature')
+async def put_investor_signature(body: InvestorSignatureBody, user: AuthorizedUser):
+    from app.libs.investor_safe_documents import save_signature
+    return await save_signature(user.sub, body.image)
+
+
+@router.get('/investor-signature/image')
+async def get_investor_signature_image(user: AuthorizedUser):
+    from app.libs.investor_safe_documents import signature_preview
+    return await signature_preview(user.sub)
+
+
+@router.get('/investor-safe-documents')
+async def get_investor_safe_documents(user: AuthorizedUser):
+    from app.libs.investor_safe_documents import document_list
+    return await document_list(user.sub)
+
+
+@router.post('/investor-safe-documents')
+async def prepare_investor_safe_document(body: PrepareSafeBody, user: AuthorizedUser):
+    from app.libs.investor_safe_documents import prepare
+    return await prepare(user.sub, body.subscription_id, body.revise)
+
+
+@router.get('/investor-safe-documents/{document_id}')
+async def view_investor_safe_document(document_id: str, user: AuthorizedUser):
+    from app.libs.investor_safe_documents import view_document
+    return await view_document(user.sub, document_id)
+
+
+@router.post('/investor-safe-documents/{document_id}/sign')
+async def authorize_investor_safe_document(document_id: str, body: AuthorizeSafeBody, user: AuthorizedUser):
+    from app.libs.investor_safe_documents import sign_document
+    return await sign_document(user.sub, document_id, body.document_sha256, body.authorize)
+
+
 @router.get('/email-delivery')
 async def platform_email_delivery(user: AuthorizedUser, message_id: str | None = None):
     from .email_diagnostics import email_diagnostics

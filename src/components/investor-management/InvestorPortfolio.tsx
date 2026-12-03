@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import {investorDocumentRequest} from '@/utils/investorDocuments';
 
 type Portfolio = {
   person_id:string; name:string; email:string|null; contact_status:string; activation_status:string;
   holdings:{source_sheet:string;source_row:number;kind:string;quantity:number;reference:string|null;
     reconciliation_status:string;review_note:string|null;units_under_review:number|null}[];
-  subscriptions:{subscription_id:string;num_shares:number|null;amount_paid:number;total_amount:number;status:string}[];
+  subscriptions:{subscription_id:string;num_shares:number|null;amount_paid:number;total_amount:number;status:string;instrument_type:string|null}[];
+  safe_documents?:{id:string;subscription_id:string;version:number;status:string;prepared_at:string}[];
   certificates:{certificate_number:string;shares_count:number;share_class:string;status:string;issue_date:string}[];
   source_evidence?:{source_sheet:string;source_row:number;source_date:string;source_url:string;source_data:Record<string,string>;review_status:string;review_note:string}[];
   source_documents:{title:string;source_url:string;review_note:string}[];
@@ -70,6 +72,29 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
     finally {setBusy(false);}
   }
 
+  async function prepareSafe(subscriptionId:string) {
+    setBusy(true);setError('');
+    try {
+      const signed=(portfolio?.safe_documents||[]).some(d=>d.subscription_id===subscriptionId&&d.status==='investor_signed');
+      if(signed&&!window.confirm('The investor signed an earlier version. Prepare a new version using the latest subscription details?'))return;
+      await investorDocumentRequest('investor-safe-documents',{method:'POST',body:JSON.stringify({subscription_id:subscriptionId,revise:signed})});
+      setNotice('Reusable SAFE template populated for this investor.');await load();
+    } catch(cause) {setError(cause instanceof Error?cause.message:'SAFE draft unavailable.');}
+    finally {setBusy(false);}
+  }
+
+  async function viewSafe(id:string) {
+    setBusy(true);setError('');
+    try {
+      const response=await investorDocumentRequest('investor-safe-documents/'+id);
+      const blob=await response.blob();
+      if(!blob.type.startsWith('application/pdf'))throw new Error('The SAFE response was invalid.');
+      if(pdf)URL.revokeObjectURL(pdf);
+      setPdf(URL.createObjectURL(blob));
+    } catch(cause) {setError(cause instanceof Error?cause.message:'SAFE document unavailable.');}
+    finally {setBusy(false);}
+  }
+
   const number=(value:number)=>new Intl.NumberFormat('en-ZA').format(value);
   const labels:Record<string,string>={member_register:'Working register',early_subscription:'Early subscription',safe_schedule:'SAFE schedule',form_reconciliation:'Form reconciliation'};
 
@@ -91,7 +116,9 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
           <button className="button" disabled={busy} onClick={()=>void certificate({source_sheet:h.source_sheet,source_row:h.source_row})}>Preview certificate</button>}
       </article>)}
       {!portfolio.holdings.length&&<p>No holdings recorded for this profile.</p>}
-      {portfolio.subscriptions.map(s=><article className="activity-row" key={s.subscription_id}><strong>{s.subscription_id}</strong><small>{s.num_shares===null?'Quantity pending conversion':number(s.num_shares)+' reference units'} · {s.status} · {number(s.amount_paid)} of {number(s.total_amount)} paid</small></article>)}
+      {portfolio.subscriptions.map(s=><article className="activity-row" key={s.subscription_id}><strong>{s.subscription_id}</strong><small>{s.num_shares===null?'Quantity pending conversion':number(s.num_shares)+' reference units'} · {s.status} · {number(s.amount_paid)} of {number(s.total_amount)} paid</small>{s.instrument_type?.includes('safe')&&<button className="button" disabled={busy} onClick={()=>void prepareSafe(s.subscription_id)}>Prepare SAFE from approved template</button>}</article>)}
+      <h3>SAFE documents</h3>
+      {(portfolio.safe_documents||[]).map(d=><article className="activity-row" key={d.id}><strong>{d.subscription_id} · Version {d.version}</strong><small>{d.status.replaceAll('_',' ')}</small><div className="button-row"><button className="button" disabled={busy} onClick={()=>void viewSafe(d.id)}>View SAFE PDF</button><button className="button" disabled={busy} onClick={async()=>{try{await navigator.clipboard.writeText(window.location.origin+'/my-subscriptions?safe='+encodeURIComponent(d.id));setNotice('Investor access link copied. The investor must sign in to open it.');}catch{setError('Copying failed. Open the investor portfolio and share its address manually.');}}}>Copy investor link</button></div></article>)}
       <h3>Reconciliation evidence</h3>
       {(portfolio.source_evidence||[]).filter(e=>e.source_sheet!=='DOCUMENT_INDEX').map(e=><details className="activity-row" key={e.source_sheet+e.source_row}><summary>{e.source_sheet.replaceAll('_',' ')} · Row {e.source_row}</summary><p>{e.review_note}</p><dl>{Object.entries(e.source_data).filter(([,v])=>v).map(([key,value])=><div key={key} style={{marginBlock:'.65rem',overflowWrap:'anywhere'}}><dt><strong>{key}</strong></dt><dd>{String(value)}</dd></div>)}</dl><a className="button" href={e.source_url} target="_blank" rel="noreferrer">View source workbook</a></details>)}
       <h3>Source certificate documents</h3>

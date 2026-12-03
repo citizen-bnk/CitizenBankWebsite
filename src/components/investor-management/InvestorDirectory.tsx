@@ -195,7 +195,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
           </div>
           <RecordActions label={profile.full_name}>
             <button type="button" onClick={() => { setFormIssue(''); setSelected(profile); }}>Manage profile</button>
-            <button type="button" onClick={() => onPortfolio(profile.person_id)}>Portfolio</button>
+            <button type="button" onClick={() => onPortfolio(profile.person_id)}>Portfolio & certificates</button>
           </RecordActions>
         </li>)}
       </ul> : <ul className="investor-directory-rows">

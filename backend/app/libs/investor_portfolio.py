@@ -45,7 +45,7 @@ async def investor_portfolio(person_id):
         holdings=await conn.fetch("""SELECT source_sheet,source_row,kind,quantity,reference,source_status,
             reconciliation_status,review_note,units_under_review,source_date FROM cap_table_working_records
             WHERE person_id=$1 ORDER BY kind,source_row""",key)
-        subscriptions=await conn.fetch("""SELECT subscription_id,num_shares,share_class,total_amount,amount_paid,status
+        subscriptions=await conn.fetch("""SELECT subscription_id,num_shares,share_class,total_amount,amount_paid,status,instrument_type
             FROM share_subscriptions WHERE user_id=$1 OR investor_person_id=$2 ORDER BY created_at DESC""",profile['provider_subject'],key)
         certificates=await conn.fetch("""SELECT certificate_number,shares_count,share_class,status,issue_date
             FROM share_certificates WHERE user_id=$1 ORDER BY issue_date DESC""",profile['provider_subject'])
@@ -55,11 +55,17 @@ async def investor_portfolio(person_id):
         certificate_evidence=await conn.fetch('''SELECT evidence_key,reference,filename,source_kind,stamp_status,
             sample_required,match_status,email_evidence,review_note FROM investor_certificate_evidence
             WHERE person_id=$1 ORDER BY reference,source_kind,filename''',key)
+        safe_documents=await conn.fetch('''SELECT d.id::text,d.subscription_id,d.version,d.status,d.pdf_sha256,
+            d.prepared_at,d.investor_signed_at FROM investor_safe_documents d
+            JOIN share_subscriptions s ON s.subscription_id=d.subscription_id
+            WHERE s.investor_person_id=$1 OR (s.user_id=$2 AND $2 IS NOT NULL)
+            ORDER BY d.prepared_at DESC''',key,profile['provider_subject'])
     return {'person_id':str(key),'name':profile['display_name'],'email':profile['contact_email'],
         'contact_status':profile['contact_status'],'activation_status':profile['activation_status'],
         'holdings':[dict(row) for row in holdings],'subscriptions':[dict(row) for row in subscriptions],
         'source_evidence':[{**dict(row),'source_data':json.loads(row['source_data']) if isinstance(row['source_data'],str) else row['source_data']} for row in evidence],
         'certificate_evidence':[{**dict(row),'email_evidence':json.loads(row['email_evidence']) if isinstance(row['email_evidence'],str) else row['email_evidence']} for row in certificate_evidence],
+        'safe_documents':[dict(row) for row in safe_documents],
         'certificates':[dict(row) for row in certificates],'source_documents':[dict(row) for row in documents],'template_source':TEMPLATE_SOURCE}
 
 
