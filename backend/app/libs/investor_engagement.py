@@ -160,6 +160,11 @@ async def pause_emails(user_id,days):
     async with db_connection() as conn:
         email=await conn.fetchval('SELECT lower(trim(email)) FROM user_profiles WHERE user_id=$1',user_id)
         if email:
+            eligible=await conn.fetchval('''SELECT EXISTS(
+                SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                WHERE ur.user_id=$1 AND r.role_name IN ('investor','shareholder'))''',user_id)
+            if not eligible:
+                raise ValueError('Investor reminders are available to investor profiles only.')
             await conn.execute("""INSERT INTO investor_engagement_state
                 (email,user_id,phase,next_due_at,paused_until)
                 VALUES($1,$2,'profile',now()+interval '3 days',now()+($3::integer * interval '1 day'))
