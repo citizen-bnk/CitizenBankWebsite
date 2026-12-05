@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.auth import AuthorizedUser
 from app.libs.database import db_connection
-from app.libs.rbac import check_user_has_role
+from app.libs.rbac import check_user_has_any_role
 
 router = APIRouter(prefix="/subscriptions/analytics")
 
@@ -20,11 +20,10 @@ class SubscriptionAnalyticsResponse(BaseModel):
 
 @router.get("/analytics")
 async def analytics_get_subscription_analytics(user: AuthorizedUser) -> SubscriptionAnalyticsResponse:
-    """Get subscription analytics (super_admin only)"""
-    # Check if user is super_admin
-    is_admin = await check_user_has_role(user.sub, "super_admin")
+    """Get subscription analytics for administrators."""
+    is_admin = await check_user_has_any_role(user.sub, ["admin", "super_admin"])
     if not is_admin:
-        raise HTTPException(status_code=403, detail="Only super_admin can view analytics")
+        raise HTTPException(status_code=403, detail="Administrator access is required")
     
     async with db_connection() as conn:
         # Get total subscriptions

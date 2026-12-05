@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useUserGuardContext } from "app/auth";
+import { auth, useUserGuardContext } from "app/auth";
 import brain from "brain";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +39,9 @@ const DataRoom = () => {
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
   const [accessReason, setAccessReason] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [versions, setVersions] = useState<Document[]>([]);
+  const [versionsFor, setVersionsFor] = useState<Document | null>(null);
+  const [issue, setIssue] = useState("");
 
   useEffect(() => {
     checkAccessAndLoadDocuments();
@@ -55,13 +58,13 @@ const DataRoom = () => {
       const accessData = await accessResponse.json();
       
       if (!accessData.has_access) {
-        toast.error("You need to complete the agreement process first");
-        navigate("/data-room-access");
+        setIssue("This data room is available to invited investors. Open your invitation or return to the investor portal.");
         return;
       }
       
       // Load documents
       const docsResponse = await brain.list_investor_documents();
+      if(!docsResponse.ok) throw new Error("The investor documents could not be loaded. Retry.");
       const docsData = await docsResponse.json();
       setDocuments(docsData);
       
@@ -75,7 +78,7 @@ const DataRoom = () => {
       
     } catch (error) {
       console.error("Error loading documents:", error);
-      toast.error("Failed to load documents");
+      setIssue("The investor documents could not be loaded. Retry the page.");
     } finally {
       setLoading(false);
     }
@@ -106,6 +109,17 @@ const DataRoom = () => {
     setSelectedDocument(doc);
     setAccessReason("");
     setDownloadDialog(true);
+  };
+
+  const showVersions = async (doc: Document) => {
+    setIssue("");
+    try {
+      const response=await fetch(`/api/data-room/investor/document/${doc.id}/versions`,{
+        headers:{Authorization:await auth.getAuthHeaderValue()},signal:AbortSignal.timeout(20000),
+      });
+      if(!response.ok)throw new Error("Older versions could not be loaded. Retry.");
+      setVersions(await response.json());setVersionsFor(doc);
+    } catch(cause){setIssue(cause instanceof Error?cause.message:"Older versions could not be loaded.");}
   };
 
   const handleDownload = async () => {
@@ -176,14 +190,9 @@ const DataRoom = () => {
                 <Shield className="h-8 w-8 mr-3 text-primary" />
                 Investor Data Room
               </h1>
-              <p className="text-muted-foreground">
-                Banking License Application Documentation
-              </p>
+              <p className="text-muted-foreground">Investor publications and earlier versions</p>
             </div>
-            <Button onClick={() => navigate("/my-agreements")} variant="outline">
-              <FileText className="h-4 w-4 mr-2" />
-              My Agreements
-            </Button>
+            <Button onClick={() => navigate("/invest")} variant="outline">Investor portal</Button>
           </div>
         </div>
 
@@ -194,6 +203,8 @@ const DataRoom = () => {
             All document access is monitored and logged for compliance purposes. Please provide a legitimate business reason when accessing documents.
           </AlertDescription>
         </Alert>
+
+        {issue && <Alert role="alert" className="mb-6"><AlertDescription>{issue} <Button variant="outline" className="ml-3" onClick={() => {setIssue("");void checkAccessAndLoadDocuments();}}>Retry</Button></AlertDescription></Alert>}
 
         {/* Search and Filters */}
         <Card className="mb-6">
@@ -301,13 +312,7 @@ const DataRoom = () => {
                         <span>{formatFileSize(doc.file_size)}</span>
                       </div>
                     </div>
-                    <Button 
-                      onClick={() => handleDownloadClick(doc)}
-                      size="sm"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Access
-                    </Button>
+                    <div className="flex flex-wrap gap-2 ml-3"><Button variant="outline" size="sm" onClick={() => void showVersions(doc)}>Older versions</Button><Button onClick={() => handleDownloadClick(doc)} size="sm"><Download className="h-4 w-4 mr-2" />Open in Drive</Button></div>
                   </div>
                 ))}
               </div>
@@ -328,6 +333,11 @@ const DataRoom = () => {
       </div>
 
       {/* Download Dialog */}
+      <Dialog open={!!versionsFor} onOpenChange={open => !open && setVersionsFor(null)}>
+        <DialogContent><DialogHeader><DialogTitle>Earlier versions of {versionsFor?.document_name}</DialogTitle><DialogDescription>The current version remains on the main page.</DialogDescription></DialogHeader>
+          {versions.length ? versions.map(item=><div key={item.id} className="flex items-center justify-between gap-3 rounded border p-3"><span>{item.document_name} · v{item.version}</span><Button size="sm" variant="outline" onClick={()=>{setVersionsFor(null);handleDownloadClick(item);}}>Open</Button></div>) : <p className="text-sm text-muted-foreground">No earlier published versions.</p>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={downloadDialog} onOpenChange={setDownloadDialog}>
         <DialogContent>
           <DialogHeader>

@@ -74,9 +74,11 @@ const BackOfficeDataRoom = () => {
   
   // Upload dialog
   const [uploadDialog, setUploadDialog] = useState(false);
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [documentStatus, setDocumentStatus] = useState('active');
   const [uploadData, setUploadData] = useState({
     document_name: "",
+    document_group: "",
+    file_url: "",
     category_id: "",
     description: "",
     version: "1.0",
@@ -102,13 +104,13 @@ const BackOfficeDataRoom = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [documentStatus]);
 
   const loadData = async () => {
     try {
       const [categoriesRes, documentsRes] = await Promise.all([
         brain.list_categories(),
-        brain.list_documents({ status: "active" })
+        brain.list_documents({ status: documentStatus })
       ]);
       
       const categoriesData = await categoriesRes.json();
@@ -341,36 +343,23 @@ const BackOfficeDataRoom = () => {
   };
 
   const handleUploadDocument = async () => {
-    if (!uploadFile || !uploadData.document_name.trim()) {
-      toast.error("Please select a file and provide a document name");
+    if (!uploadData.file_url.trim() || !uploadData.document_name.trim() || !uploadData.document_group.trim()) {
+      toast.error("Add a document name, group and Google Drive link");
       return;
     }
     
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", uploadFile);
-      formData.append("document_name", uploadData.document_name);
-      formData.append("version", uploadData.version);
-      formData.append("is_required_for_license", String(uploadData.is_required_for_license));
-      
-      if (uploadData.category_id) {
-        formData.append("category_id", uploadData.category_id);
-      }
-      if (uploadData.description) {
-        formData.append("description", uploadData.description);
-      }
-      
       // Get auth token for protected endpoint
       const token = await auth.getAuthToken();
       
-      // Use full API URL with auth token
-      const response = await fetch(`${API_URL}/data-room/admin/documents`, {
+      const response = await fetch(`${API_URL}/data-room/admin/drive-links`, {
         method: "POST",
         headers: {
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         },
-        body: formData,
+        body: JSON.stringify({ ...uploadData, category_id: uploadData.category_id ? Number(uploadData.category_id) : null, status: 'review' }),
         credentials: "include"
       });
       
@@ -380,7 +369,7 @@ const BackOfficeDataRoom = () => {
         throw new Error(errorData?.detail || `Upload failed with status ${response.status}`);
       }
       
-      toast.success("Document uploaded successfully");
+      toast.success("Drive link saved for review");
       setUploadDialog(false);
       resetUploadForm();
       loadData();
@@ -393,9 +382,10 @@ const BackOfficeDataRoom = () => {
   };
 
   const resetUploadForm = () => {
-    setUploadFile(null);
     setUploadData({
       document_name: "",
+      document_group: "",
+      file_url: "",
       category_id: "",
       description: "",
       version: "1.0",
@@ -414,6 +404,19 @@ const BackOfficeDataRoom = () => {
       console.error("Error deleting document:", error);
       toast.error("Failed to delete document");
     }
+  };
+
+  const publishDocument = async (documentId: number) => {
+    if (!confirm('Confirm this Drive link opens for the intended investor audience before publishing.')) return;
+    try {
+      const token = await auth.getAuthToken();
+      const response = await fetch(`${API_URL}/data-room/admin/documents/${documentId}/publish`, {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, credentials: 'include'
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail || 'Publication failed');
+      toast.success('Latest version published');
+      loadData();
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Publication failed'); }
   };
 
   const formatDate = (dateString: string) => {
@@ -1017,22 +1020,25 @@ const BackOfficeDataRoom = () => {
                         Manage and organize documents for investor access
                       </CardDescription>
                     </div>
+                    <div className="flex items-center gap-3">
+                    <Select value={documentStatus} onValueChange={setDocumentStatus}><SelectTrigger className="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">Published</SelectItem><SelectItem value="review">Review</SelectItem><SelectItem value="archived">Archived</SelectItem></SelectContent></Select>
                     <Dialog open={uploadDialog} onOpenChange={setUploadDialog}>
                       <DialogTrigger asChild>
                         <Button size="lg" className="h-11">
                           <Upload className="h-5 w-5 mr-2" />
-                          Upload Document
+                          Add Drive Link
                         </Button>
                       </DialogTrigger>
                     </Dialog>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
                   {documents.length === 0 ? (
                     <div className="text-center py-12">
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                      <p className="text-muted-foreground text-lg">No documents uploaded yet</p>
-                      <p className="text-sm text-muted-foreground mt-2">Upload your first document to get started</p>
+                      <p className="text-muted-foreground text-lg">No {documentStatus} documents</p>
+                      <p className="text-sm text-muted-foreground mt-2">Add a Google Drive link to begin</p>
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -1069,11 +1075,12 @@ const BackOfficeDataRoom = () => {
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
-                                {doc.storage_url && (
+                                {documentStatus === 'review' && <Button size="sm" onClick={() => publishDocument(doc.id)}>Publish</Button>}
+                                {doc.file_url && (
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={() => window.open(doc.storage_url, '_blank')}
+                                    onClick={() => window.open(doc.file_url, '_blank', 'noopener,noreferrer')}
                                     className="h-9"
                                   >
                                     <ExternalLink className="h-4 w-4 mr-1" />
@@ -1169,32 +1176,30 @@ const BackOfficeDataRoom = () => {
       <Dialog open={uploadDialog} onOpenChange={setUploadDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Upload Document</DialogTitle>
+            <DialogTitle>Add Google Drive document</DialogTitle>
             <DialogDescription>
-              Add a new document to the data room
+              Save a versioned link for review. Confirm Drive access before publishing to investors.
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <div>
-              <Label htmlFor="file">File *</Label>
+              <Label htmlFor="file">Google Drive link *</Label>
               <Input 
                 id="file"
-                type="file"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  setUploadFile(file || null);
-                  if (file && !uploadData.document_name) {
-                    setUploadData(prev => ({ ...prev, document_name: file.name }));
-                  }
-                }}
+                type="url"
+                value={uploadData.file_url}
+                onChange={(e) => setUploadData(prev => ({ ...prev, file_url: e.target.value }))}
+                placeholder="https://drive.google.com/file/d/.../view"
                 className="mt-2"
               />
-              {uploadFile && (
-                <p className="text-sm text-muted-foreground mt-1">
-                  Selected: {uploadFile.name} ({formatFileSize(uploadFile.size)})
-                </p>
-              )}
+            </div>
+
+            <div>
+              <Label htmlFor="document_group">Document group *</Label>
+              <Input id="document_group" value={uploadData.document_group}
+                onChange={e => setUploadData(prev => ({...prev,document_group:e.target.value}))}
+                placeholder="e.g. pitch_deck" className="mt-2" />
             </div>
 
             <div>
@@ -1271,8 +1276,8 @@ const BackOfficeDataRoom = () => {
             <Button variant="outline" onClick={() => setUploadDialog(false)}>
               Cancel
             </Button>
-            <Button onClick={handleUploadDocument} disabled={uploading || !uploadFile}>
-              {uploading ? "Uploading..." : "Upload"}
+            <Button onClick={handleUploadDocument} disabled={uploading || !uploadData.file_url.trim()}>
+              {uploading ? "Saving..." : "Save for review"}
             </Button>
           </DialogFooter>
         </DialogContent>

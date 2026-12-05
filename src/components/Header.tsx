@@ -47,15 +47,9 @@ export function Header() {
       links.push(
         { label: 'Back Office', path: '/back-office-dashboard', icon: Building2 },
         { label: 'Citizen Hub', path: ecosystemUrls.hub, icon: Building2 },
-        { label: 'Investor Leads', path: '/back-office-investor-leads', icon: User },
       );
     }
     
-    if (roles.some(role => ['admin','super_admin'].includes(role))) {
-      links.push({ label: 'Manage Investors', path: '/back-office-investors', icon: User });
-      links.push({ label: 'Invited investors', path: '/back-office-investors#invitations', icon: User });
-    }
-
     if (roles.some(role => ['board_member','super_admin'].includes(role))) {
       links.push(
         { label: 'Board Portal', path: '/board-portal', icon: User },
@@ -72,7 +66,6 @@ export function Header() {
     if (investorAccess) {
       links.push(
         { label: 'Investor Portal', path: '/invest', icon: User },
-        { label: 'Investor Data Room', path: '/data-room', icon: Shield },
       );
     }
     
@@ -142,7 +135,7 @@ export function Header() {
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                    <div className="absolute right-0 mt-2 w-64 max-h-[min(80vh,40rem)] overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg z-50">
                       {/* User Info */}
                       <div className="px-4 py-3 border-b border-gray-200">
                         <p className="font-medium text-gray-900 truncate">{displayName || 'User'}</p>

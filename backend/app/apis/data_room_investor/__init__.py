@@ -4,7 +4,6 @@ from typing import List, Optional
 from app import runtime
 from app.auth import AuthorizedUser
 from datetime import datetime
-from app.libs.data_room_emails import send_document_access_alert
 from app.libs.database import db_connection
 
 router = APIRouter(prefix="/data-room/investor")
@@ -75,37 +74,12 @@ class MyAgreementsResponse(BaseModel):
 
 # ============= Helper Functions =============
 
-async def check_user_has_access(user_id: str, conn) -> dict:
-    """Check if user has signed all required agreements"""
-    agreements = await conn.fetch("""
-        SELECT agreement_type, signed_at
-        FROM investor_agreements
-        WHERE user_id = $1
-    """, user_id)
-    
-    agreement_dict = {row['agreement_type']: row['signed_at'] for row in agreements}
-    
-    ncnda_signed = 'ncnda' in agreement_dict
-    terms_signed = 'terms' in agreement_dict
-    loi_agreed = 'letter_of_intent' in agreement_dict
-    
-    has_access = ncnda_signed and terms_signed and loi_agreed
-    
-    missing = []
-    if not ncnda_signed:
-        missing.append('ncnda')
-    if not terms_signed:
-        missing.append('terms')
-    if not loi_agreed:
-        missing.append('letter_of_intent')
-    
-    return {
-        'has_access': has_access,
-        'ncnda_signed': ncnda_signed,
-        'terms_signed': terms_signed,
-        'loi_agreed': loi_agreed,
-        'missing_agreements': missing
-    }
+async def check_user_has_access(user: AuthorizedUser, conn) -> dict:
+    """The private catalogue follows the existing invitation and investor-role gate."""
+    from app.apis.subscriptions_core import may_access_investments
+    allowed = await may_access_investments(conn, user)
+    return {'has_access': allowed, 'ncnda_signed': False, 'terms_signed': False,
+            'loi_agreed': False, 'missing_agreements': [] if allowed else ['investor invitation']}
 
 # ============= Access Check Endpoints =============
 
@@ -113,7 +87,7 @@ async def check_user_has_access(user_id: str, conn) -> dict:
 async def check_access(user: AuthorizedUser) -> AccessStatusResponse:
     """Check if user has signed all required agreements"""
     async with db_connection() as conn:
-        access_info = await check_user_has_access(user.sub, conn)
+        access_info = await check_user_has_access(user, conn)
         return AccessStatusResponse(**access_info)
 
 # ============= Document Access Endpoints =============
@@ -123,7 +97,7 @@ async def list_investor_documents(user: AuthorizedUser) -> List[DocumentResponse
     """List available documents for investors (requires signed agreements)"""
     async with db_connection() as conn:
         # Check access first
-        access_info = await check_user_has_access(user.sub, conn)
+        access_info = await check_user_has_access(user, conn)
         if not access_info['has_access']:
             raise HTTPException(
                 status_code=403,
@@ -136,7 +110,7 @@ async def list_investor_documents(user: AuthorizedUser) -> List[DocumentResponse
                    d.file_size, d.version, d.description, d.is_required_for_license
             FROM data_room_documents d
             LEFT JOIN data_room_categories c ON d.category_id = c.id
-            WHERE d.status = 'active'
+            WHERE d.status = 'active' AND d.visibility='investor' AND d.is_current=true
             ORDER BY c.display_order, d.document_name
         """)
         
@@ -164,7 +138,7 @@ async def access_document(
     """Download a document (logs access with reason)"""
     async with db_connection() as conn:
         # Check access first
-        access_info = await check_user_has_access(user.sub, conn)
+        access_info = await check_user_has_access(user, conn)
         if not access_info['has_access']:
             raise HTTPException(
                 status_code=403,
@@ -175,7 +149,7 @@ async def access_document(
         doc = await conn.fetchrow("""
             SELECT id, document_name, file_url, status
             FROM data_room_documents
-            WHERE id = $1
+            WHERE id = $1 AND visibility='investor'
         """, document_id)
         
         if not doc or doc['status'] != 'active':
@@ -192,45 +166,30 @@ async def access_document(
             VALUES ($1, $2, $3, $4, $5)
         """, user.sub, document_id, access_request.access_reason, client_ip, user_agent)
         
-        # Get user info for notification
-        user_info = await conn.fetchrow(
-            "SELECT full_name, email FROM user_profiles WHERE user_id = $1",
-            user.sub
-        )
-        
-        # Get admin emails to notify
-        admins = await conn.fetch(
-            """
-            SELECT u.full_name, u.email
-            FROM user_profiles u
-            INNER JOIN user_roles ur ON u.user_id = ur.user_id
-            INNER JOIN roles r ON ur.role_id = r.id
-            WHERE r.name IN ('super_admin', 'back_office')
-            AND u.email IS NOT NULL
-            """
-        )
-        
-        # Send access alerts to admins
-        timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
-        for admin in admins:
-            try:
-                await send_document_access_alert(
-                    to_email=admin['email'],
-                    admin_name=admin['full_name'] or 'Admin',
-                    user_name=user_info['full_name'] or user_info['email'] or 'Unknown User',
-                    document_name=doc['document_name'],
-                    access_reason=access_request.access_reason,
-                    timestamp=timestamp
-                )
-            except Exception as e:
-                # Log but don't fail download if email fails
-                print(f"Failed to send alert to admin {admin['email']}: {e}")
-        
+        # The access log is durable; avoid emailing administrators on every view.
         return DocumentAccessResponse(
             file_url=doc['file_url'],
             document_name=doc['document_name'],
             access_logged=True
         )
+
+
+@router.get('/document/{document_id}/versions')
+async def list_document_versions(document_id: int, user: AuthorizedUser) -> List[DocumentResponse]:
+    """Expose earlier published versions only, with the same investor gate."""
+    async with db_connection() as conn:
+        if not (await check_user_has_access(user, conn))['has_access']:
+            raise HTTPException(403, 'An investor invitation or role is required.')
+        current = await conn.fetchrow('''SELECT document_group FROM data_room_documents
+            WHERE id=$1 AND status='active' AND visibility='investor' AND is_current=true''', document_id)
+        if not current:
+            raise HTTPException(404, 'Published document not found.')
+        rows = await conn.fetch('''SELECT d.id,d.category_id,c.category_name,d.document_name,
+            d.file_size,d.version,d.description,d.is_required_for_license
+            FROM data_room_documents d LEFT JOIN data_room_categories c ON c.id=d.category_id
+            WHERE d.document_group=$1 AND d.id<>$2 AND d.status='active' AND d.visibility='investor'
+            ORDER BY d.version DESC, d.uploaded_at DESC''', current['document_group'], document_id)
+        return [DocumentResponse(**dict(row)) for row in rows]
 
 # ============= Agreement Endpoints =============
 

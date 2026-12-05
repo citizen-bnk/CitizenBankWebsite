@@ -15,6 +15,47 @@ async def require_data_room_admin(user: AuthorizedUser):
 
 router = APIRouter(prefix="/data-room/admin", dependencies=[Depends(require_data_room_admin)])
 
+class DriveDocumentLink(BaseModel):
+    document_name: str
+    document_group: str
+    file_url: str
+    source_file_id: str | None = None
+    category_id: int | None = None
+    version: str
+    description: str | None = None
+    visibility: str = 'investor'
+    status: str = 'review'
+    is_required_for_license: bool = False
+
+@router.post('/drive-links')
+async def register_drive_link(item: DriveDocumentLink, user: AuthorizedUser):
+    """Register a Drive file version; publication requires an explicit review."""
+    from urllib.parse import urlparse
+    host = (urlparse(item.file_url).hostname or '').lower()
+    if host not in ('drive.google.com', 'docs.google.com'):
+        raise HTTPException(400, 'Use a Google Drive or Docs file link.')
+    if item.visibility not in ('investor', 'admin') or item.status not in ('review', 'active'):
+        raise HTTPException(400, 'Choose a valid visibility and publication status.')
+    if item.status == 'active' and not await check_user_has_any_role(user.sub, ['admin','super_admin']):
+        raise HTTPException(403, 'An administrator must publish investor documents.')
+    if not item.document_name.strip() or not item.document_group.strip() or not item.version.strip():
+        raise HTTPException(400, 'Name, document group and version are required.')
+    async with db_connection() as conn:
+        async with conn.transaction():
+            if item.source_file_id and await conn.fetchval('SELECT 1 FROM data_room_documents WHERE source_file_id=$1', item.source_file_id):
+                raise HTTPException(409, 'This Drive file is already registered. Add a new file for a new version.')
+            if item.status == 'active':
+                await conn.execute("UPDATE data_room_documents SET is_current=false WHERE document_group=$1 AND is_current=true", item.document_group)
+            row = await conn.fetchrow('''INSERT INTO data_room_documents
+                (category_id,document_name,document_group,file_url,source_file_id,version,
+                 description,visibility,status,is_current,is_required_for_license,uploaded_by)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                RETURNING id,status,is_current''', item.category_id,item.document_name.strip(),
+                item.document_group.strip(),item.file_url,item.source_file_id,item.version.strip(),
+                item.description,item.visibility,item.status,item.status=='active',
+                item.is_required_for_license,user.sub)
+    return dict(row)
+
 # ============= Models =============
 
 class CategoryCreate(BaseModel):
@@ -180,107 +221,9 @@ async def delete_category(category_id: int, user: AuthorizedUser):
 # ============= Document Endpoints =============
 
 @router.post("/documents")
-async def upload_data_room_document(
-    user: AuthorizedUser,
-    file: UploadFile = File(...),
-    document_name: str = Form(...),
-    category_id: Optional[int] = Form(None),
-    description: Optional[str] = Form(None),
-    is_required_for_license: bool = Form(False),
-    version: str = Form("1.0")
-) -> DocumentUploadResponse:
-    """Upload a document to the data room (admin only)"""
-    
-    # Read file content
-    file_content = await file.read()
-    file_size = len(file_content)
-    
-    # Get file extension from original filename
-    file_ext = ""
-    if file.filename and "." in file.filename:
-        file_ext = file.filename.rsplit(".", 1)[1].lower()
-    
-    # Convert document name to CamelCase
-    # Remove spaces and special chars, capitalize each word
-    words = re.sub(r'[^a-zA-Z0-9\s]', '', document_name).split()
-    camel_case_name = ''.join(word.capitalize() for word in words)
-    
-    # Generate date string (DDMMYYYY)
-    date_str = datetime.now(timezone.utc).strftime("%d%m%Y")
-    
-    # Format version (remove dot: "1.0" -> "V1")
-    version_str = f"V{version.replace('.', '')}"
-    
-    # Build storage key: data_room_DocumentNameDDMMYYYYV1.pdf (no forward slashes allowed)
-    if file_ext:
-        storage_key = f"data_room_{camel_case_name}{date_str}{version_str}.{file_ext}"
-    else:
-        storage_key = f"data_room_{camel_case_name}{date_str}{version_str}"
-    
-    # Debug logging
-    print(f"DEBUG - Original filename: {file.filename}")
-    print(f"DEBUG - Document name: {document_name}")
-    print(f"DEBUG - CamelCase name: {camel_case_name}")
-    print(f"DEBUG - Storage key: {storage_key}")
-    
-    runtime.storage.binary.put(storage_key, file_content)
-    
-    # Storage key IS the file URL - no get_url() method exists
-    file_url = storage_key
-    
-    # Save to database
-    async with db_connection() as conn:
-        row = await conn.fetchrow("""
-            INSERT INTO data_room_documents
-            (category_id, document_name, file_url, file_size, uploaded_by, 
-             version, description, is_required_for_license)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING id, document_name, file_url, category_id, uploaded_at
-        """, category_id, document_name, file_url, file_size, user.sub,
-             version, description, is_required_for_license)
-        
-        # Get category name for email
-        category_name = None
-        if category_id:
-            cat_row = await conn.fetchrow(
-                "SELECT category_name FROM data_room_categories WHERE id = $1",
-                category_id
-            )
-            if cat_row:
-                category_name = cat_row['category_name']
-        
-        # Get all investors who have signed agreements to notify them
-        investors = await conn.fetch(
-            """
-            SELECT DISTINCT u.user_id as id, u.full_name as display_name, u.email as primary_email
-            FROM user_profiles u
-            INNER JOIN investor_agreements ia ON u.user_id = ia.user_id
-            WHERE ia.agreement_type IN ('ncnda', 'terms', 'letter_of_intent')
-            AND u.email IS NOT NULL
-            """
-        )
-        
-        # Send email notifications asynchronously
-        for investor in investors:
-            try:
-                await send_new_document_notification(
-                    to_email=investor['primary_email'],
-                    recipient_name=investor['display_name'] or 'Valued Investor',
-                    document_name=document_name,
-                    category=category_name or 'General',
-                    description=description
-                )
-            except Exception as e:
-                # Log but don't fail the upload if email fails
-                print(f"Failed to send notification to {investor['primary_email']}: {e}")
-        
-        return DocumentUploadResponse(
-            id=row['id'],
-            document_name=row['document_name'],
-            file_url=row['file_url'],
-            category_id=row['category_id'],
-            uploaded_at=row['uploaded_at'].isoformat()
-        )
+async def upload_data_room_document(user: AuthorizedUser):
+    """File bytes are not stored by this catalogue."""
+    raise HTTPException(410, 'Register a reviewed Google Drive link in the data room instead.')
 
 @router.get("/documents")
 async def list_documents(
@@ -331,6 +274,19 @@ async def list_documents(
             total=len(documents)
         )
 
+@router.post('/documents/{document_id}/publish')
+async def publish_drive_document(document_id: int, user: AuthorizedUser):
+    if not await check_user_has_any_role(user.sub, ['admin','super_admin']):
+        raise HTTPException(403, 'An administrator must publish investor documents.')
+    async with db_connection() as conn:
+        async with conn.transaction():
+            row = await conn.fetchrow('SELECT document_group,status FROM data_room_documents WHERE id=$1 FOR UPDATE', document_id)
+            if not row or row['status'] == 'deleted':
+                raise HTTPException(404, 'Document not found.')
+            await conn.execute('UPDATE data_room_documents SET is_current=false WHERE document_group=$1', row['document_group'])
+            await conn.execute("UPDATE data_room_documents SET status='active',is_current=true,updated_at=now() WHERE id=$1", document_id)
+    return {'id': document_id, 'status': 'active', 'is_current': True}
+
 @router.put("/documents/{document_id}")
 async def update_document(
     document_id: int,
@@ -338,6 +294,10 @@ async def update_document(
     user: AuthorizedUser
 ) -> DocumentResponse:
     """Update document metadata (admin only)"""
+    if update.status is not None and update.status not in ('review','active','archived'):
+        raise HTTPException(400, 'Invalid document status.')
+    if update.status == 'active':
+        raise HTTPException(409, 'Publish the reviewed document through the publication action.')
     async with db_connection() as conn:
         # Build update query dynamically
         updates = []
@@ -360,6 +320,7 @@ async def update_document(
             param_count += 1
         
         if update.status is not None:
+            updates.append('is_current = false')
             updates.append(f"status = ${param_count}")
             params.append(update.status)
             param_count += 1

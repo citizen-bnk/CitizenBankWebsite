@@ -258,6 +258,12 @@ export default function BackOfficeSubscriptions() {
         apiClient.core_list_all_subscriptions()
       ]);
 
+      if (!analyticsRes.ok || !subscriptionsRes.ok) {
+        const failed = !analyticsRes.ok ? analyticsRes : subscriptionsRes;
+        const detail = await failed.json().catch(() => null);
+        throw new Error(detail?.detail || `Subscription service returned ${failed.status}`);
+      }
+
       const analyticsData = await analyticsRes.json();
       const subscriptionsData = await subscriptionsRes.json();
 
@@ -267,7 +273,7 @@ export default function BackOfficeSubscriptions() {
       console.log('📋 Loaded subscriptions:', subscriptionsData);
     } catch (error) {
       console.error('Failed to load data:', error);
-      setError('Unable to load subscription data. Please try again.');
+      setError(error instanceof Error ? `${error.message}. Retry to load subscriptions.` : 'Unable to load subscription data. Please retry.');
     } finally {
       setLoading(false);
     }
