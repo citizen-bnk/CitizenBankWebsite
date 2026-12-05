@@ -4,7 +4,7 @@ INSERT INTO data_room_documents
  (category_id,document_name,document_group,file_url,source_file_id,file_size,
   version,status,visibility,is_current,description)
 VALUES
- (3,'Historical pitch deck — August 2026','historical_pitch_deck',
+ (3,'Historical pitch deck — August 2026','pitch_deck',
   'https://drive.google.com/file/d/1AoD6b83BGID4KmDvFf2m8Ex8gGyL-bBi/view',
   '1AoD6b83BGID4KmDvFf2m8Ex8gGyL-bBi',3203897,'2026.08','active','investor',true,
   'Historical edition. A newer pitch deck is being reviewed.'),
