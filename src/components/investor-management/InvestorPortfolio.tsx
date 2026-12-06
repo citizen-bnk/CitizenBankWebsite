@@ -107,6 +107,11 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
       <p>{portfolio.email||'Contact details needed'} · {portfolio.activation_status}</p>
       {portfolio.contact_status==='unique_email'&&portfolio.activation_status==='pending'&&<button className="button" disabled={busy} onClick={()=>void provision()}>Enable account recovery</button>}
       <p><strong>{number(portfolio.holdings.filter(h=>h.kind==='member_register').reduce((sum,h)=>sum+Number(h.quantity),0))}</strong> shares in the working register · Pending reconciliation</p>
+      <h3>Certificate preview</h3>
+      <p>Select a certificate below to view its PDF before downloading. Historical or unissued previews retain their status labels.</p>
+      {portfolio.certificates.map(c=><article className="activity-row" key={c.certificate_number}><strong>{c.certificate_number}</strong><small>{number(c.shares_count)} shares · {c.status}</small><button className="button" disabled={busy} onClick={()=>void certificate({certificate_number:c.certificate_number})}>Preview PDF</button></article>)}
+      {!portfolio.certificates.length&&<p>No issued certificates linked yet. Working previews are available with the holdings below.</p>}
+      {pdf&&<section aria-label="Certificate preview"><div className="button-row"><a className="button" href={pdf} download="citizen-certificate.pdf">Download PDF</a><button className="button" onClick={()=>setPdf(undefined)}>Close preview</button></div><iframe title="Citizen Bank certificate preview" src={pdf} style={{width:'100%',height:'65vh',border:0}}/></section>}
       <h3>Holdings and subscriptions</h3>
       {portfolio.holdings.map(h=><article className="activity-row" key={h.source_sheet+':'+h.source_row}>
         <strong>{labels[h.kind]} · {number(h.quantity)} units</strong>
@@ -131,10 +136,6 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
         <button className="button" disabled={busy} onClick={()=>void certificate({evidence_key:record.evidence_key})}>{record.sample_required?'View sample certificate':record.match_status==='review'?'View historical copy':'View stamped certificate'}</button>
       </article>)}
       {(portfolio.source_documents||[]).map(document=><article className="activity-row" key={document.source_url}><strong>{document.title}</strong><small>{document.review_note}</small><a className="button" href={document.source_url} target="_blank" rel="noreferrer">Open source document</a></article>)}
-      <h3>Issued certificates</h3>
-      {portfolio.certificates.map(c=><article className="activity-row" key={c.certificate_number}><strong>{c.certificate_number}</strong><small>{number(c.shares_count)} shares · {c.status}</small><button className="button" disabled={busy} onClick={()=>void certificate({certificate_number:c.certificate_number})}>View certificate</button></article>)}
-      {!portfolio.certificates.length&&<p>No issued certificates linked yet. Working previews are available above.</p>}
-      {pdf&&<section aria-label="Certificate preview"><div className="button-row"><a className="button" href={pdf} download="citizen-certificate.pdf">Download PDF</a><button className="button" onClick={()=>setPdf(undefined)}>Close preview</button></div><iframe title="Citizen Bank certificate preview" src={pdf} style={{width:'100%',height:'65vh',border:0}}/></section>}
       <p><a className="button" href={portfolio.template_source} target="_blank" rel="noreferrer">Certificate template in Drive</a></p>
     </>}
   </dialog>;

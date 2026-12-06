@@ -65,6 +65,7 @@ import Contact from "./pages/Contact.tsx";
 import CookiePolicy from "./pages/CookiePolicy.tsx";
 import CreateMeeting from "./pages/CreateMeeting.tsx";
 import DataRoom from "./pages/DataRoom.tsx";
+import DataRoomVersions from "./pages/DataRoomVersions.tsx";
 import DataRoomAccess from "./pages/DataRoomAccess.tsx";
 import Disclosures from "./pages/Disclosures.tsx";
 import Faqs from "./pages/Faqs.tsx";
@@ -196,6 +197,7 @@ const originalRoutes: RouteObject[] = [
 	{ path: "/customer-portal", element: <UserGuard><BankingEntry audience="banking" /></UserGuard> },
 	{ path: "/customerportal", element: <UserGuard><BankingEntry audience="banking" /></UserGuard> },
 	{ path: "/data-room", element: <UserGuard><InvestorAccessGate><DataRoom /></InvestorAccessGate></UserGuard> },
+	{ path: "/data-room/versions/:documentId", element: <UserGuard><InvestorAccessGate><DataRoomVersions /></InvestorAccessGate></UserGuard> },
 	{ path: "/dataroom", element: <UserGuard><InvestorAccessGate><DataRoom /></InvestorAccessGate></UserGuard> },
 	{ path: "/data-room-access", element: <UserGuard><InvestorAccessGate><DataRoomAccess /></InvestorAccessGate></UserGuard> },
 	{ path: "/dataroomaccess", element: <UserGuard><InvestorAccessGate><DataRoomAccess /></InvestorAccessGate></UserGuard> },

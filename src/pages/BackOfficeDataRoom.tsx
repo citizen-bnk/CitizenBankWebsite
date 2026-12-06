@@ -344,7 +344,7 @@ const BackOfficeDataRoom = () => {
 
   const handleUploadDocument = async () => {
     if (!uploadData.file_url.trim() || !uploadData.document_name.trim() || !uploadData.document_group.trim()) {
-      toast.error("Add a document name, group and Google Drive link");
+      toast.error("Add a document name, group and Google Drive or OneDrive link");
       return;
     }
     
@@ -369,7 +369,7 @@ const BackOfficeDataRoom = () => {
         throw new Error(errorData?.detail || `Upload failed with status ${response.status}`);
       }
       
-      toast.success("Drive link saved for review");
+      toast.success("Document link saved for review");
       setUploadDialog(false);
       resetUploadForm();
       loadData();
@@ -407,7 +407,7 @@ const BackOfficeDataRoom = () => {
   };
 
   const publishDocument = async (documentId: number) => {
-    if (!confirm('Confirm this Drive link opens for the intended investor audience before publishing.')) return;
+    if (!confirm('Confirm this document link opens for the intended investor audience before publishing.')) return;
     try {
       const token = await auth.getAuthToken();
       const response = await fetch(`${API_URL}/data-room/admin/documents/${documentId}/publish`, {
@@ -1026,7 +1026,7 @@ const BackOfficeDataRoom = () => {
                       <DialogTrigger asChild>
                         <Button size="lg" className="h-11">
                           <Upload className="h-5 w-5 mr-2" />
-                          Add Drive Link
+                          Add Document Link
                         </Button>
                       </DialogTrigger>
                     </Dialog>
@@ -1038,7 +1038,7 @@ const BackOfficeDataRoom = () => {
                     <div className="text-center py-12">
                       <FileText className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                       <p className="text-muted-foreground text-lg">No {documentStatus} documents</p>
-                      <p className="text-sm text-muted-foreground mt-2">Add a Google Drive link to begin</p>
+                      <p className="text-sm text-muted-foreground mt-2">Add a Google Drive or OneDrive link to begin</p>
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -1176,15 +1176,15 @@ const BackOfficeDataRoom = () => {
       <Dialog open={uploadDialog} onOpenChange={setUploadDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Add Google Drive document</DialogTitle>
+            <DialogTitle>Add linked document</DialogTitle>
             <DialogDescription>
-              Save a versioned link for review. Confirm Drive access before publishing to investors.
+              Save a versioned Google Drive or OneDrive link. Confirm investor access before publishing.
             </DialogDescription>
           </DialogHeader>
           
           <div className="space-y-4">
             <div>
-              <Label htmlFor="file">Google Drive link *</Label>
+              <Label htmlFor="file">Google Drive or OneDrive link *</Label>
               <Input 
                 id="file"
                 type="url"

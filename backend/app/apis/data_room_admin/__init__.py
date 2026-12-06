@@ -32,8 +32,10 @@ async def register_drive_link(item: DriveDocumentLink, user: AuthorizedUser):
     """Register a Drive file version; publication requires an explicit review."""
     from urllib.parse import urlparse
     host = (urlparse(item.file_url).hostname or '').lower()
-    if host not in ('drive.google.com', 'docs.google.com'):
-        raise HTTPException(400, 'Use a Google Drive or Docs file link.')
+    if host not in ('drive.google.com', 'docs.google.com', 'onedrive.live.com', '1drv.ms') and not host.endswith('.sharepoint.com'):
+        raise HTTPException(400, 'Use a Google Drive or OneDrive file link.')
+    if urlparse(item.file_url).scheme != 'https':
+        raise HTTPException(400, 'Document links must use HTTPS.')
     if item.visibility not in ('investor', 'admin') or item.status not in ('review', 'active'):
         raise HTTPException(400, 'Choose a valid visibility and publication status.')
     if item.status == 'active' and not await check_user_has_any_role(user.sub, ['admin','super_admin']):
@@ -43,7 +45,7 @@ async def register_drive_link(item: DriveDocumentLink, user: AuthorizedUser):
     async with db_connection() as conn:
         async with conn.transaction():
             if item.source_file_id and await conn.fetchval('SELECT 1 FROM data_room_documents WHERE source_file_id=$1', item.source_file_id):
-                raise HTTPException(409, 'This Drive file is already registered. Add a new file for a new version.')
+                raise HTTPException(409, 'This file is already registered. Add a new file for a new version.')
             if item.status == 'active':
                 await conn.execute("UPDATE data_room_documents SET is_current=false WHERE document_group=$1 AND is_current=true", item.document_group)
             row = await conn.fetchrow('''INSERT INTO data_room_documents
