@@ -196,11 +196,13 @@ async def designate_candidate(body: DesignateRequest, user: AuthorizedUser):
     await require_admin(user)
     candidate_id = uuid.uuid4()
     async with db_transaction() as conn:
-        investor = await conn.fetchrow('''SELECT i.person_id,i.contact_email,i.contact_status,i.provider_subject,
+        investor = await conn.fetchrow('''SELECT i.person_id,i.entity_type,i.contact_email,i.contact_status,i.provider_subject,
             p.display_name FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
             WHERE i.person_id=$1''',body.person_id)
         if not investor:
             raise HTTPException(404, 'Select an existing investor profile first.')
+        if investor['entity_type'] != 'person':
+            raise HTTPException(422, 'Select a named person for the proposed board role, not an organisation.')
         position = await conn.fetchrow("SELECT code,title,status FROM licensing_positions WHERE code=$1 AND position_group='board'",body.position_code)
         if not position or position['status']=='retired':
             raise HTTPException(422, 'Select a current board position.')
@@ -224,6 +226,8 @@ async def designate_candidate(body: DesignateRequest, user: AuthorizedUser):
 @router.get('/mine')
 async def my_candidates(user: AuthorizedUser):
     async with db_connection() as conn:
+        if not await conn.fetchval("SELECT to_regclass('public.licensing_candidates') IS NOT NULL"):
+            return {'candidates':[]}
         rows = await conn.fetch('''SELECT c.id,c.position_code,c.status,c.consented_at,p.title AS position_title,
             (SELECT count(*) FROM licensing_candidate_answers a WHERE a.candidate_id=c.id) AS answer_count,
             (SELECT count(*) FROM licensing_candidate_documents d WHERE d.candidate_id=c.id) AS document_count
