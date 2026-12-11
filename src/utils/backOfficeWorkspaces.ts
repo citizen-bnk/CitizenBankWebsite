@@ -15,21 +15,6 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
           "super_admin"
         ]
       },
-      {
-        "label": "Invited investors",
-        "path": "/back-office-investor-invitations",
-        "description": "Acceptance, email status and resending.",
-        "roles": [
-          "admin",
-          "super_admin"
-        ]
-      },
-      {
-        "label": "Invite investor",
-        "roles": ["admin", "super_admin"],
-        "path": "/back-office-investors?invite=1",
-        "description": "Add a prospect and send an invitation."
-      },
       {"label":"Prospects & imports","path":"/back-office-investor-leads","description":"Maintain prospects and import lead lists."},
       {
         "label": "Subscriptions & payments",
@@ -40,16 +25,6 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
         "label": "Subscribe on behalf",
         "path": "/back-office-subscribe-on-behalf",
         "description": "Capture an investment for a subscriber."
-      },
-      {
-        "label": "Certificates",
-        "path": "/back-office-certificates",
-        "description": "Preview and manage certificates."
-      },
-      {
-        "label": "Admin subscriptions",
-        "path": "/back-office-admin-subscriptions",
-        "description": "Additional subscription controls."
       },
       {
         "label": "Share promotions",
@@ -68,6 +43,12 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
     "description": "Members, appointments and governance.",
     "items": [
       {
+        "label": "Board & licensing",
+        "path": "/back-office-licensing",
+        "description": "Working organogram, proposed candidates and licensing readiness.",
+        "roles": ["admin", "super_admin"]
+      },
+      {
         "label": "Board members",
         "path": "/back-office-board-members",
         "description": "Manage board member records."
@@ -76,25 +57,6 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
         "label": "Board invitations",
         "path": "/back-office-invitations",
         "description": "Invite members and track acceptance."
-      },
-      {
-        "label": "Board positions",
-        "path": "/admin-board-positions",
-        "description": "Maintain appointment positions.",
-        "roles": [
-          "admin",
-          "super_admin"
-        ]
-      },
-      {
-        "label": "Board mapping",
-        "path": "/back-office-board-mapping",
-        "description": "Review appointment coverage."
-      },
-      {
-        "label": "Board investments",
-        "path": "/back-office-board-investments",
-        "description": "Review member investment records."
       },
       {
         "label": "Governance & voting",
@@ -127,11 +89,6 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
         "label": "Data room",
         "path": "/back-office-data-room",
         "description": "Maintain investment information."
-      },
-      {
-        "label": "Data room access",
-        "path": "/back-office-data-room-access",
-        "description": "Review permitted access."
       },
       {
         "label": "Certificate templates",
@@ -187,6 +144,7 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
           "super_admin"
         ]
       },
+      {"label":"System setup","path":"/admin-setup-guide","description":"Review system readiness and configuration.","roles":["super_admin"]},
       {
         "label": "Website settings",
         "path": "/website-settings",

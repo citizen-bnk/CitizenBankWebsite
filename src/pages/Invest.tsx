@@ -12,6 +12,7 @@ import { NewsCarousel } from "components/NewsCarousel";
 import { ChatWidget } from "components/ChatWidget";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import {licensingRequest} from '@/utils/licensingCandidates';
 
 // Type definitions based on actual API responses
 interface InvestmentData {
@@ -45,6 +46,7 @@ export default function Invest() {
   const [investment, setInvestment] = useState<InvestmentData | null>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [licensingRequestCount,setLicensingRequestCount]=useState(0);
   const { formatCurrency } = useCurrency();
 
   // Check if user is a board member
@@ -53,6 +55,8 @@ export default function Invest() {
 
   // Check if user is admin or super admin
   const isAdmin = roles.includes('admin') || roles.includes('super_admin');
+
+  useEffect(()=>{if(!user)return;void licensingRequest<{candidates:unknown[]}>('/mine').then(d=>setLicensingRequestCount(d.candidates.length)).catch(()=>{});},[user?.id]);
 
   // Handle subscribe button click - route based on role
   const handleSubscribeClick = () => {
@@ -168,6 +172,7 @@ export default function Invest() {
       {/* Investor Portfolio - For logged in users */}
       {user && (
         <section className="container mx-auto px-4 py-12 sm:py-16">
+          {licensingRequestCount>0&&<div className="mb-8 rounded-xl border border-purple-200 bg-purple-50 p-5 flex flex-wrap justify-between gap-4 items-center"><div><h2 className="font-semibold text-lg">Board and licensing information requested</h2><p className="text-sm text-gray-700">Complete your private checklist for a proposed role.</p></div><Button asChild><Link to="/licensing-profile">Continue checklist</Link></Button></div>}
           {/* Invitation Card - Show for board members with investments */}
           {canInvite && (
             <div className="mb-8">

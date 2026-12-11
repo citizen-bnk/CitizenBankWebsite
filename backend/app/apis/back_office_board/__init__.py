@@ -19,7 +19,7 @@ from app.libs.board_management import (
     get_db_connection
 )
 from app.libs.board_positions import validate_position, resolve_position
-from app.libs.rbac import assign_role_to_user, remove_role_from_user, check_user_has_role
+from app.libs.rbac import assign_role_to_user, remove_role_from_user, check_user_has_role, check_user_has_any_role
 # Import email sending function from board_portal
 from app.apis.board_portal import send_invitation_email
 from app.apis.invitation_permissions import check_invitation_permission
@@ -121,12 +121,9 @@ class DashboardStatsResponse(BaseModel):
 
 @router.get("/dashboard/stats", response_model=DashboardStatsResponse)
 async def get_dashboard_stats(user: AuthorizedUser) -> DashboardStatsResponse:
-    """Get Back Office dashboard statistics (super_admin and staff)."""
-    # Check if user is super_admin or staff
-    is_admin = await check_user_has_role(user.sub, "super_admin")
-    is_staff = await check_user_has_role(user.sub, "staff")
-    if not (is_admin or is_staff):
-        raise HTTPException(status_code=403, detail="Only super admins and staff can access dashboard stats")
+    """Get Back Office dashboard statistics for authorised administrators and staff."""
+    if not await check_user_has_any_role(user.sub, ['super_admin','admin','staff','back_office']):
+        raise HTTPException(status_code=403, detail="Back Office access is required")
     
     conn = await get_db_connection()
     try:

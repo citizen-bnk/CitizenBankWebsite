@@ -454,6 +454,9 @@ export default function BackOfficeBoardMembers() {
               <p className="text-sm sm:text-base text-gray-600 mt-1">Manage board member profiles and compliance</p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => navigate('/back-office-licensing')}>
+                Propose & review candidates
+              </Button>
               <Button 
                 onClick={() => navigate('/back-office-dashboard')} 
                 variant="outline"
@@ -467,7 +470,7 @@ export default function BackOfficeBoardMembers() {
                 className="text-xs sm:text-sm bg-purple-600 hover:bg-purple-700"
               >
                 <UserPlus className="h-4 w-4 mr-2" />
-                Appoint Member
+                Record approved appointment
               </Button>
             </div>
           </div>
@@ -725,9 +728,9 @@ export default function BackOfficeBoardMembers() {
       <Dialog open={appointDialogOpen} onOpenChange={setAppointDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Appoint Board Member</DialogTitle>
+            <DialogTitle>Record approved board appointment</DialogTitle>
             <DialogDescription>
-              Appoint a new board member from an existing user or pending invitation.
+              Use this only after the proposed candidate's licensing information, governance decision and required approval have been reviewed.
             </DialogDescription>
           </DialogHeader>
           

@@ -25,6 +25,7 @@ type Props = {
   initialTab?: 'profiles'|'invitations';
   emailLogUrl?: string;
   onPortfolio: (personId: string) => void;
+  onProposeForBoard?: (personId: string) => void;
 };
 
 const accountLabels: Record<string, string> = {
@@ -47,7 +48,7 @@ const showDate = (value: string | null) => value
   ? new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium', timeZone: 'Africa/Maseru' }).format(new Date(value))
   : '—';
 
-export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab, onPortfolio }: Props) {
+export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab, onPortfolio, onProposeForBoard }: Props) {
   const [records, setRecords] = useState<Records>();
   const [tab, setTab] = useState<'profiles' | 'invitations'>('profiles');
   const [search, setSearch] = useState('');
@@ -196,6 +197,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
           <RecordActions label={profile.full_name}>
             <button type="button" onClick={() => { setFormIssue(''); setSelected(profile); }}>Manage profile</button>
             <button type="button" onClick={() => onPortfolio(profile.person_id)}>Preview certificates & portfolio</button>
+            {onProposeForBoard&&<button type="button" onClick={()=>onProposeForBoard(profile.person_id)}>Propose for board</button>}
           </RecordActions>
         </li>)}
       </ul> : <ul className="investor-directory-rows">

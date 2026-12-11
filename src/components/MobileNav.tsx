@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { X, Menu, User, Home, Building2, Shield, UserCircle, LogOut } from 'lucide-react';
+import { X, Menu, User, Home, Building2, UserCircle, LogOut } from 'lucide-react';
 import { useUser } from '@stackframe/react';
 import { stackClientApp } from 'app/auth';
 import { useUserRoles } from 'utils/useUserRoles';
@@ -45,19 +45,9 @@ export function MobileNav() {
   const getPortalLinks = () => {
     const links = [];
     
-    if (roles.includes('super_admin')) {
-      links.push({ label: 'Admin Dashboard', path: '/admin-dashboard', icon: Shield });
-    }
-    
     if (['super_admin', 'admin', 'staff', 'back_office'].some(role => roles.includes(role))) {
       links.push({ label: 'Back Office', path: '/back-office-dashboard', icon: Building2 });
       links.push({ label: 'Citizen Hub', path: ecosystemUrls.hub, icon: Building2 });
-      links.push({ label: 'Investor Leads', path: '/back-office-investor-leads', icon: User });
-    }
-    
-    if (roles.some(role => ['admin','super_admin'].includes(role))) {
-      links.push({ label: 'Manage Investors', path: '/back-office-investors', icon: User });
-      links.push({ label: 'Invited investors', path: '/back-office-investors#invitations', icon: User });
     }
 
     if (roles.some(role => ['board_member','super_admin'].includes(role))) {

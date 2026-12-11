@@ -146,13 +146,13 @@ export default function App() {
                   <div>
                     <strong className="text-[#6d52a2] text-base">System Administrators:</strong>
                     <p className="text-sm text-gray-700 mt-1">
-                      Manage admin users and back office staff through the setup guide.
+                      Manage people, investments, board work and settings in Back Office.
                     </p>
                   </div>
-                  <Link to="/admin-setup-guide">
+                  <Link to="/back-office-dashboard">
                     <button className="px-4 py-2 border border-[#6d52a2] text-[#6d52a2] hover:bg-[#6d52a2] hover:text-white rounded-lg transition-colors whitespace-nowrap flex items-center gap-2">
                       <Shield className="h-4 w-4" />
-                      Admin Setup Guide
+                      Open Back Office
                     </button>
                   </Link>
                 </div>

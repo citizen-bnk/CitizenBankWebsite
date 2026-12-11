@@ -1,5 +1,5 @@
 import {EmailVerificationAction} from './EmailVerificationAction';
-import { Building2, ChevronDown, User, Settings, LogOut, Home, UserCircle, Shield, Globe } from "lucide-react";
+import { Building2, ChevronDown, User, LogOut, Home, UserCircle, Globe } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { useUser } from "@stackframe/react";
@@ -35,13 +35,6 @@ export function Header() {
   // Portal navigation based on roles
   const getPortalLinks = () => {
     const links = [];
-    
-    if (roles.includes('super_admin')) {
-      links.push(
-        { label: 'Admin Dashboard', path: '/admin-dashboard', icon: Settings },
-        { label: 'Admin Setup Guide', path: '/admin-setup-guide', icon: Shield },
-      );
-    }
     
     if (['super_admin', 'admin', 'staff', 'back_office'].some(role => roles.includes(role))) {
       links.push(
