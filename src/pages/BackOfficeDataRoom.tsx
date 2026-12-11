@@ -62,6 +62,7 @@ const BackOfficeDataRoom = () => {
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [linkChecks, setLinkChecks] = useState<Record<number,string>>({});
   
   // Category dialog
   const [categoryDialog, setCategoryDialog] = useState(false);
@@ -123,6 +124,19 @@ const BackOfficeDataRoom = () => {
       toast.error("Failed to load data room information");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const checkLink = async (documentId:number) => {
+    setLinkChecks(previous=>({...previous,[documentId]:'Checking investor access…'}));
+    try {
+      const response=await fetch(`${API_URL}/data-room/admin/documents/${documentId}/link-check`,{
+        headers:{Authorization:await auth.getAuthHeaderValue()},signal:AbortSignal.timeout(15000),
+      });
+      const result=await response.json();
+      setLinkChecks(previous=>({...previous,[documentId]:result.message||'Link check unavailable. Retry.'}));
+    } catch {
+      setLinkChecks(previous=>({...previous,[documentId]:'Link check unavailable. Retry.'}));
     }
   };
 
@@ -1072,9 +1086,11 @@ const BackOfficeDataRoom = () => {
                                     Uploaded {formatDate(doc.uploaded_at)}
                                     {doc.file_size && ` • ${(doc.file_size / 1024).toFixed(1)} KB`}
                                   </p>
+                                  {linkChecks[doc.id]&&<p role="status" className="text-sm mt-2">{linkChecks[doc.id]}</p>}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
+                                <Button size="sm" variant="outline" onClick={() => void checkLink(doc.id)}>Check investor link</Button>
                                 {documentStatus === 'review' && <Button size="sm" onClick={() => publishDocument(doc.id)}>Publish</Button>}
                                 {doc.file_url && (
                                   <Button

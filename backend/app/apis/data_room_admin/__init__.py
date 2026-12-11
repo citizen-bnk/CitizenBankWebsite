@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from app.libs.database import db_connection
 from app.libs.rbac import check_user_has_any_role
 from app.libs.data_room_emails import send_new_document_notification
+from app.libs.data_room_links import link_opens_for_investor
 import re
 
 async def require_data_room_admin(user: AuthorizedUser):
@@ -282,12 +283,25 @@ async def publish_drive_document(document_id: int, user: AuthorizedUser):
         raise HTTPException(403, 'An administrator must publish investor documents.')
     async with db_connection() as conn:
         async with conn.transaction():
-            row = await conn.fetchrow('SELECT document_group,status FROM data_room_documents WHERE id=$1 FOR UPDATE', document_id)
+            row = await conn.fetchrow('SELECT document_group,status,file_url FROM data_room_documents WHERE id=$1 FOR UPDATE', document_id)
             if not row or row['status'] == 'deleted':
                 raise HTTPException(404, 'Document not found.')
+            if not await link_opens_for_investor(row['file_url']):
+                raise HTTPException(409, 'This source link requires a separate sign-in. Create an investor-readable link, update the document, then publish.')
             await conn.execute('UPDATE data_room_documents SET is_current=false WHERE document_group=$1', row['document_group'])
             await conn.execute("UPDATE data_room_documents SET status='active',is_current=true,updated_at=now() WHERE id=$1", document_id)
     return {'id': document_id, 'status': 'active', 'is_current': True}
+
+
+@router.get('/documents/{document_id}/link-check')
+async def check_document_link(document_id: int, user: AuthorizedUser):
+    async with db_connection() as conn:
+        row = await conn.fetchrow('SELECT file_url FROM data_room_documents WHERE id=$1 AND status<>\'deleted\'', document_id)
+    if not row:
+        raise HTTPException(404, 'Document not found.')
+    accessible = await link_opens_for_investor(row['file_url'])
+    return {'accessible': accessible, 'message': ('Link opens without the owner session.' if accessible
+            else 'Link requires a separate sign-in. Repair sharing before publication.')}
 
 @router.put("/documents/{document_id}")
 async def update_document(

@@ -4,7 +4,9 @@ from typing import List, Optional
 from app import runtime
 from app.auth import AuthorizedUser
 from datetime import datetime
+import asyncio
 from app.libs.database import db_connection
+from app.libs.data_room_links import link_opens_for_investor
 
 router = APIRouter(prefix="/data-room/investor")
 
@@ -107,12 +109,23 @@ async def list_investor_documents(user: AuthorizedUser) -> List[DocumentResponse
         # Get active documents
         rows = await conn.fetch("""
             SELECT d.id, d.category_id, c.category_name, d.document_name,
-                   d.file_size, d.version, d.description, d.is_required_for_license
+                   d.file_size, d.version, d.description, d.is_required_for_license,
+                   d.document_group, d.file_url
             FROM data_room_documents d
             LEFT JOIN data_room_categories c ON d.category_id = c.id
-            WHERE d.status = 'active' AND d.visibility='investor' AND d.is_current=true
-            ORDER BY c.display_order, d.document_name
+            WHERE d.status = 'active' AND d.visibility='investor'
+            ORDER BY d.document_group, d.is_current DESC, d.updated_at DESC
         """)
+        # A newer edition with an inaccessible source must not displace a
+        # working earlier edition in the investor-facing catalogue.
+        visible = []
+        groups = set()
+        checks = await asyncio.gather(*(link_opens_for_investor(row['file_url']) for row in rows))
+        for row, accessible in zip(rows, checks):
+            if row['document_group'] in groups or not accessible:
+                continue
+            groups.add(row['document_group'])
+            visible.append(row)
         
         return [
             DocumentResponse(
@@ -125,7 +138,7 @@ async def list_investor_documents(user: AuthorizedUser) -> List[DocumentResponse
                 description=row['description'],
                 is_required_for_license=row['is_required_for_license']
             )
-            for row in rows
+            for row in visible
         ]
 
 @router.post("/document/{document_id}/access")
@@ -154,6 +167,8 @@ async def access_document(
         
         if not doc or doc['status'] != 'active':
             raise HTTPException(status_code=404, detail="Document not found")
+        if not await link_opens_for_investor(doc['file_url']):
+            raise HTTPException(status_code=409, detail="The source link requires a separate sign-in. Ask the data-room administrator to repair its sharing settings, then retry.")
         
         # Get client IP and user agent
         client_ip = request.client.host if request.client else None
@@ -180,16 +195,20 @@ async def list_document_versions(document_id: int, user: AuthorizedUser) -> List
     async with db_connection() as conn:
         if not (await check_user_has_access(user, conn))['has_access']:
             raise HTTPException(403, 'An investor invitation or role is required.')
-        current = await conn.fetchrow('''SELECT document_group FROM data_room_documents
-            WHERE id=$1 AND status='active' AND visibility='investor' AND is_current=true''', document_id)
+        current = await conn.fetchrow('''SELECT document_group,file_url FROM data_room_documents
+            WHERE id=$1 AND status='active' AND visibility='investor' ''', document_id)
         if not current:
             raise HTTPException(404, 'Published document not found.')
+        if not await link_opens_for_investor(current['file_url']):
+            raise HTTPException(409, 'The source link requires a separate sign-in. Return to the data room and open an accessible edition.')
         rows = await conn.fetch('''SELECT d.id,d.category_id,c.category_name,d.document_name,
-            d.file_size,d.version,d.description,d.is_required_for_license
+            d.file_size,d.version,d.description,d.is_required_for_license,d.file_url
             FROM data_room_documents d LEFT JOIN data_room_categories c ON c.id=d.category_id
             WHERE d.document_group=$1 AND d.id<>$2 AND d.status='active' AND d.visibility='investor'
-            ORDER BY d.version DESC, d.uploaded_at DESC''', current['document_group'], document_id)
-        return [DocumentResponse(**dict(row)) for row in rows]
+            ORDER BY d.updated_at DESC, d.uploaded_at DESC''', current['document_group'], document_id)
+        checks = await asyncio.gather(*(link_opens_for_investor(row['file_url']) for row in rows))
+        return [DocumentResponse(**{key: value for key, value in dict(row).items() if key != 'file_url'})
+                for row, accessible in zip(rows, checks) if accessible]
 
 # ============= Agreement Endpoints =============
 
