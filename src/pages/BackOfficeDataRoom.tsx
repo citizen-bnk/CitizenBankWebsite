@@ -33,6 +33,7 @@ import { BackOfficeNav } from 'components/BackOfficeNav';
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { API_URL, auth } from "app";
+import { ecosystemUrls } from "@/utils/bankingDestination";
 
 interface Category {
   id: number;
@@ -90,7 +91,8 @@ const BackOfficeDataRoom = () => {
 
   // AI Processing state
   const [aiConfig, setAiConfig] = useState<any>(null);
-  const [aiConfigLoading, setAiConfigLoading] = useState(false);
+  const [aiConfigLoading, setAiConfigLoading] = useState(true);
+  const [aiConfigError, setAiConfigError] = useState(false);
   const [processingQueue, setProcessingQueue] = useState<any[]>([]);
   const [processingLogs, setProcessingLogs] = useState<any[]>([]);
   const [processingStats, setProcessingStats] = useState<any>(null);
@@ -106,6 +108,20 @@ const BackOfficeDataRoom = () => {
   useEffect(() => {
     loadData();
   }, [documentStatus]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('drive') === 'connected') {
+      if (window.opener) {
+        window.close();
+        return;
+      }
+      url.searchParams.delete('drive');
+      window.history.replaceState(window.history.state, '', url);
+      toast.success('Google Drive authorization saved.');
+    }
+    void loadAiConfig();
+  }, []);
 
   const loadData = async () => {
     try {
@@ -143,13 +159,13 @@ const BackOfficeDataRoom = () => {
   // AI Processing functions
   const loadAiConfig = async () => {
     setAiConfigLoading(true);
+    setAiConfigError(false);
     try {
       const response = await brain.get_config();
       const config = await response.json();
       setAiConfig(config);
       
-      if (config.dump_folder_id) {
-        setConfigData(prev => ({
+      setConfigData(prev => ({
           ...prev,
           dump_folder_id: config.dump_folder_id || "",
           dataroom_folder_id: config.dataroom_folder_id || "",
@@ -157,10 +173,9 @@ const BackOfficeDataRoom = () => {
           confidence_threshold: config.confidence_threshold,
           auto_process_enabled: config.auto_process_enabled
         }));
-      }
     } catch (error) {
-      console.error("Error loading AI config:", error);
-      toast.error("Failed to load AI configuration");
+      setAiConfig(null);
+      setAiConfigError(true);
     } finally {
       setAiConfigLoading(false);
     }
@@ -197,10 +212,13 @@ const BackOfficeDataRoom = () => {
   };
 
   const handleConnectGoogleDrive = async () => {
+    const popup = window.open("about:blank", "citizen-drive-authorization", "width=600,height=600");
     try {
       const response = await brain.get_auth_url();
       const data = await response.json();
-      const popup = window.open(data.auth_url, "_blank", "width=600,height=600");
+      if (!data.auth_url) throw new Error("Missing Google authorization address");
+      if (popup) popup.location.href = data.auth_url;
+      else window.location.assign(data.auth_url);
       toast.success("Opening Google authorization window...");
       
       // Poll the popup window to detect when it closes
@@ -220,6 +238,7 @@ const BackOfficeDataRoom = () => {
         setTimeout(() => loadAiConfig(), 3000);
       }
     } catch (error) {
+      popup?.close();
       console.error("Error connecting to Google Drive:", error);
       toast.error("Failed to initiate Google Drive connection");
     }
@@ -245,7 +264,7 @@ const BackOfficeDataRoom = () => {
         dataroom_folder_id: configData.dataroom_folder_id || null,
         ai_model: configData.ai_model || null,
         confidence_threshold: configData.confidence_threshold || null,
-        auto_process_enabled: configData.auto_process_enabled || null
+        auto_process_enabled: configData.auto_process_enabled
       });
       toast.success("Configuration updated successfully");
       loadAiConfig();
@@ -568,21 +587,30 @@ const BackOfficeDataRoom = () => {
                               <div>
                                 <p className="font-semibold text-lg">Google Drive</p>
                                 <p className="text-sm text-muted-foreground mt-1">
-                                  {aiConfig?.is_connected ? (
+                                  {aiConfigLoading ? (
+                                    <span>Checking connection…</span>
+                                  ) : aiConfigError ? (
+                                    <span className="text-orange-600">Connection status unavailable</span>
+                                  ) : aiConfig?.connection_state === 'client_setup_required' ? (
+                                    <span className="text-orange-600">Setup required</span>
+                                  ) : aiConfig?.is_connected ? (
                                     <span className="text-green-600 dark:text-green-400 font-medium">✓ Connected</span>
                                   ) : (
                                     <span className="text-orange-600 dark:text-orange-400 font-medium">○ Not connected</span>
                                   )}
                                 </p>
+                                {aiConfig?.connection_message && <p className="text-sm text-muted-foreground mt-1">{aiConfig.connection_message}</p>}
                               </div>
                             </div>
                             <div>
-                              {aiConfig?.is_connected ? (
+                              {aiConfigError ? (
+                                <Button variant="outline" onClick={() => void loadAiConfig()}>Retry</Button>
+                              ) : aiConfigLoading ? null : aiConfig?.is_connected ? (
                                 <Button variant="outline" onClick={handleDisconnectGoogleDrive} className="h-11">
                                   Disconnect
                                 </Button>
                               ) : (
-                                <Button onClick={handleConnectGoogleDrive} className="h-11">
+                                <Button onClick={handleConnectGoogleDrive} disabled={!aiConfig || aiConfig.connection_state === 'client_setup_required'} className="h-11">
                                   Connect to Google Drive
                                 </Button>
                               )}
@@ -590,6 +618,19 @@ const BackOfficeDataRoom = () => {
                           </div>
                         </CardContent>
                       </Card>
+
+                      {aiConfig?.connection_state === 'client_setup_required' && (
+                        <div className="space-y-3 text-sm">
+                          <details className="rounded-lg border p-4">
+                            <summary className="cursor-pointer font-medium">Website connection setup</summary>
+                            <p className="mt-3">An administrator needs to configure the website’s Google OAuth client in Vercel, then return here to connect Google Drive.</p>
+                            <p className="mt-2">Authorized redirect address</p>
+                            <code className="break-all">{window.location.origin}/api/data-room/admin/google-drive-oauth/callback</code>
+                          </details>
+                          <a className="inline-flex font-medium underline" href={`${ecosystemUrls.hub}/integrations`} target="_blank" rel="noreferrer">Open Hub connection settings</a>
+                          <p className="text-muted-foreground">The Hub maintains its own Google Drive connection.</p>
+                        </div>
+                      )}
 
                       {aiConfig?.is_connected && (
                         <>

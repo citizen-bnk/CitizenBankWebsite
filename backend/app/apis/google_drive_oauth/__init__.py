@@ -1,14 +1,17 @@
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 import secrets
+import os
+from app.libs.rbac import check_user_has_any_role
 from app.env import Mode, mode
 from app.auth import AuthorizedUser
 from app.libs.database import db_connection
 from app.libs.google_drive_helpers import get_valid_credentials
 from app.libs.google_drive_service import GoogleDriveService
-from app.libs.url_helpers import get_api_path
+from app.libs.url_helpers import get_api_path, get_frontend_path
 
 router = APIRouter(prefix="/data-room/admin/google-drive-oauth")
 
@@ -27,6 +30,17 @@ class GoogleDriveConfigResponse(BaseModel):
     auto_process_enabled: bool
     last_processed_at: Optional[datetime]
     environment: str  # 'dev' or 'prod'
+    connection_state: str = 'authorization_required'
+    connection_message: str = ''
+
+
+async def require_drive_admin(user):
+    if not await check_user_has_any_role(user.sub, ['admin', 'super_admin', 'staff', 'back_office']):
+        raise HTTPException(403, 'Data Room administrator access is required.')
+
+
+def drive_client_configured():
+    return bool(os.environ.get('GOOGLE_DRIVE_CLIENT_ID') and os.environ.get('GOOGLE_DRIVE_CLIENT_SECRET'))
 
 
 class UpdateConfigRequest(BaseModel):
@@ -63,6 +77,9 @@ class ConnectionStatusResponse(BaseModel):
 @router.get("/auth-url")
 async def get_auth_url(user: AuthorizedUser) -> AuthUrlResponse:
     """Initiate Google Drive OAuth flow by generating authorization URL."""
+    await require_drive_admin(user)
+    if not drive_client_configured():
+        raise HTTPException(503, 'Website Google Drive OAuth is not configured. Ask an administrator to configure the website connection.')
     try:
         # Generate state token for security
         state = secrets.token_urlsafe(32)
@@ -84,9 +101,8 @@ async def get_auth_url(user: AuthorizedUser) -> AuthUrlResponse:
         
         return AuthUrlResponse(auth_url=auth_url, state=state)
         
-    except Exception as e:
-        print(f"Error generating auth URL: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to generate authorization URL: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=503, detail='Google authorization could not be started. Retry or contact an administrator.') from None
 
 
 @router.get("/callback")
@@ -112,6 +128,8 @@ async def google_drive_callback(code: str, state: str) -> Response:
             # Exchange code for tokens
             drive_service = GoogleDriveService()
             tokens = drive_service.exchange_code_for_tokens(code, redirect_uri)
+            if not tokens.get('refresh_token') or not tokens.get('access_token'):
+                raise HTTPException(422, 'Google did not grant offline access. Reconnect and approve access.')
             
             # Determine environment
             current_env = 'prod' if mode == Mode.PROD else 'dev'
@@ -138,16 +156,12 @@ async def google_drive_callback(code: str, state: str) -> Response:
             # Clean up state token
             await conn.execute("DELETE FROM oauth_states WHERE state = $1", state)
             
-            return Response(
-                content="Successfully connected to Google Drive! You can close this window and return to the admin panel.",
-                status_code=200
-            )
+            return RedirectResponse(get_frontend_path('/back-office-data-room?drive=connected'), status_code=303)
             
     except HTTPException:
         raise
-    except Exception as e:
-        print(f"Error in OAuth callback: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to complete authorization: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=503, detail='Google authorization could not be completed. Return to Data Room settings and reconnect.') from None
 
 
 # ============================================================================
@@ -157,9 +171,27 @@ async def google_drive_callback(code: str, state: str) -> Response:
 @router.get("/config")
 async def get_config(user: AuthorizedUser) -> GoogleDriveConfigResponse:
     """Get current Google Drive configuration with auto-refresh."""
+    await require_drive_admin(user)
     try:
-        # Try to get valid credentials (auto-refreshes if needed)
-        credentials = await get_valid_credentials()
+        credentials = None
+        state = 'authorization_required'
+        message = 'Connect Google Drive to authorize this website.'
+        if not drive_client_configured():
+            return GoogleDriveConfigResponse(
+                is_connected=False, dump_folder_id=None, dataroom_folder_id=None,
+                ai_model='gpt-4o-mini', confidence_threshold=80, auto_process_enabled=False,
+                last_processed_at=None, environment='prod' if mode == Mode.PROD else 'dev',
+                connection_state='client_setup_required',
+                connection_message='Google Drive is not configured for the website. Ask an administrator to set up the website OAuth client.',
+            )
+        try:
+            credentials = await get_valid_credentials()
+            if credentials:
+                state = 'connected'
+                message = 'Google Drive authorization is saved.'
+        except Exception:
+            state = 'reconnection_required'
+            message = 'Google Drive authorization could not be refreshed. Reconnect Google Drive or contact an administrator.'
         
         async with db_connection() as conn:
             # Determine environment
@@ -176,7 +208,9 @@ async def get_config(user: AuthorizedUser) -> GoogleDriveConfigResponse:
                     confidence_threshold=80,
                     auto_process_enabled=False,
                     last_processed_at=None,
-                    environment=current_env
+                    environment=current_env,
+                    connection_state=state,
+                    connection_message=message
                 )
             
             # Connection is valid if we have credentials (tokens were auto-refreshed if needed)
@@ -190,16 +224,18 @@ async def get_config(user: AuthorizedUser) -> GoogleDriveConfigResponse:
                 confidence_threshold=config['confidence_threshold'],
                 auto_process_enabled=config['auto_process_enabled'] or False,
                 last_processed_at=config['last_processed_at'],
-                environment=current_env
+                environment=current_env,
+                connection_state=state,
+                connection_message=message
             )
-    except Exception as e:
-        print(f"Error getting config: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to get configuration: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=503, detail='Drive settings could not be loaded. Retry or contact an administrator.') from None
 
 
 @router.post("/config")
 async def update_config(body: UpdateConfigRequest, user: AuthorizedUser) -> GoogleDriveConfigResponse:
     """Update Google Drive configuration settings."""
+    await require_drive_admin(user)
     try:
         async with db_connection() as conn:
             # Determine environment
@@ -260,6 +296,7 @@ async def update_config(body: UpdateConfigRequest, user: AuthorizedUser) -> Goog
 @router.delete("/disconnect")
 async def disconnect(user: AuthorizedUser) -> ConnectionStatusResponse:
     """Disconnect Google Drive integration by removing tokens."""
+    await require_drive_admin(user)
     try:
         async with db_connection() as conn:
             # Determine environment
