@@ -325,6 +325,20 @@ async def dispatch(request, website_user=None):
             raise HTTPException(403, {'code':'EMAIL_VERIFICATION_REQUIRED',
                 'message':'Verify your Citizen account email before managing investor records.'})
         actor = User(sub=subject,email=person['primary_email'],name=person['display_name'],email_verified=True)
+        # Old links and open forms may still carry an archived investor ID.
+        if not operation.startswith('identity.'):
+            for key in ('person_id', 'user_id') if operation == 'investment.update' else ('person_id',):
+                value=data.get(key)
+                if isinstance(value,str) and len(value)==36:
+                    from uuid import UUID
+                    try:
+                        old_id=UUID(value)
+                    except ValueError:
+                        continue
+                    target=await conn.fetchval("SELECT target_id FROM platform.person_merge WHERE source_id=$1",old_id)
+                    if target:
+                        data[key]=str(target)
+
 
         if operation == 'identity.review':
             rows=await conn.fetch('''SELECT r.id::text AS review_id,i.person_id::text AS source_id,
