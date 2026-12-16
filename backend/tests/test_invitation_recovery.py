@@ -25,6 +25,9 @@ async def test_public_resend_is_private_and_respects_delivery_throttle(monkeypat
         async def execute(self, *args):
             pass
 
+        async def fetchval(self, *args):
+            return False
+
         async def close(self):
             pass
 
@@ -35,14 +38,14 @@ async def test_public_resend_is_private_and_respects_delivery_throttle(monkeypat
         sent.append(kwargs)
 
     monkeypatch.setattr(api, 'get_db_connection', connection)
-    monkeypatch.setattr(api, 'send_email', email)
+    monkeypatch.setattr(api, 'enqueue_email', email)
     result = await api.resend_existing_invitation(api.ResendInvitationRequest(email='PHAFANEP@gmail.com'))
     assert result == {'ok': True, 'message': 'If an invitation is available, a new link has been sent.', 'next': '/'}
     assert len(sent) == (1 if state == 'pending' else 0)
     if sent:
-        assert sent[0]['to'] == 'phafanep@gmail.com'
-        assert sent[0]['sender_type'] == 'invitations'
-        assert '/share-subscription?invite=test-token' in sent[0]['content_html']
+        assert sent[0]['recipient_email'] == 'phafanep@gmail.com'
+        assert sent[0]['communication_scope'] == 'investor'
+        assert '/share-subscription?invite=test-token' in sent[0]['body_html']
 
 
 def test_invitation_preparation_requires_operator_secret(monkeypatch):

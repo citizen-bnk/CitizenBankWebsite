@@ -359,7 +359,7 @@ def test_certificate_preview_retains_pending_status_and_no_signature_fields():
     from app.libs.investor_certificate_preview import preview_certificate
     pdf=PdfReader(BytesIO(preview_certificate('Test Investor',200,'CB36-01','2026-10-15',True)))
     assert not pdf.get_fields()
-    assert 'SAFE CONVERSION PENDING' in pdf.pages[0].extract_text()
+    assert 'SAFE REFERENCE UNITS - CONVERSION PENDING' in pdf.pages[0].extract_text()
     assert 'UNSIGNED PREVIEW - NOT ISSUED' in pdf.pages[0].extract_text()
 
 

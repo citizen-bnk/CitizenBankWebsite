@@ -69,6 +69,8 @@ def subscription(**over):
         "full_name": "Test Investor",
         "email": "investor@example.test",
         "num_shares": 10,
+        "share_class": "Class B",
+        "purchase_currency": "ZAR",
         "total_amount": 1000.0,
         "amount_paid": 0.0,
         "status": "pending",
@@ -88,13 +90,14 @@ def harness(monkeypatch):
     async def fake_has_role(user_id, roles):
         return any(r in state["roles"] for r in roles)
 
-    async def fake_enqueue(**kwargs):
+    async def fake_enqueue(*args, **kwargs):
         return None
 
     monkeypatch.setattr(payments, "db_connection", fake_db_connection)
     monkeypatch.setattr(payments, "check_user_has_any_role", fake_has_role)
     monkeypatch.setattr(payments, "generate_receipt", lambda **kw: b"%PDF-fake")
     monkeypatch.setattr(payments, "enqueue_email", fake_enqueue)
+    monkeypatch.setattr('app.libs.subscription_admin_notifications.notify_subscription_super_admins', fake_enqueue)
     monkeypatch.setattr(payments.runtime.storage.binary, "put", lambda *a, **k: None, raising=False)
     return state
 

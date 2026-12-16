@@ -17,7 +17,7 @@ async def test_full_payment_uses_canonical_certificate_issuer(monkeypatch, issue
     subscription = {
         "id": 7, "subscription_id": "SUB-1", "user_id": "investor-1",
         "full_name": "Test Investor", "email": "investor@example.test",
-        "num_shares": 100, "total_amount": Decimal("1000"),
+        "num_shares": 100, "share_class": "Class B", "purchase_currency": "ZAR", "total_amount": Decimal("1000"),
         "amount_paid": Decimal("500"), "status": "partial",
     }
 
@@ -48,6 +48,9 @@ async def test_full_payment_uses_canonical_certificate_issuer(monkeypatch, issue
     async def email(**_):
         return None
 
+    async def notify_admins(*_, **__):
+        return 1
+
     async def issuer(_conn, paid, actor):
         if issuer_fails:
             raise FileNotFoundError("private document storage unavailable")
@@ -60,6 +63,7 @@ async def test_full_payment_uses_canonical_certificate_issuer(monkeypatch, issue
     monkeypatch.setattr(payments, "check_user_has_any_role", allowed)
     monkeypatch.setattr(payments, "run_in_threadpool", threadpool)
     monkeypatch.setattr(payments, "enqueue_email", email)
+    monkeypatch.setattr('app.libs.subscription_admin_notifications.notify_subscription_super_admins', notify_admins)
     monkeypatch.setattr(payments, "create_payment_receipt_email", lambda **_: "receipt")
     monkeypatch.setattr(payments, "issue_certificate_for_subscription", issuer)
     monkeypatch.setattr(payments.runtime.storage.binary, "put", lambda key, value: objects.update({key: value}))

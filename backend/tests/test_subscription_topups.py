@@ -82,13 +82,20 @@ async def test_topup_creates_separate_unpaid_record_with_actual_share_class(monk
     async def no_reminder(**_):
         return None
 
-    async def no_email(**_):
+    async def no_email(*_, **__):
         return None
 
     monkeypatch.setattr(subscriptions_core, "db_transaction", database)
     monkeypatch.setattr(subscriptions_core, "get_share_availability_data", availability)
     monkeypatch.setattr(subscriptions_core, "schedule_profile_completion_reminder", no_reminder)
     monkeypatch.setattr(subscriptions_core, "enqueue_email", no_email)
+    async def link_profile(*_, **__):
+        return None
+    async def allocate_reference(*_, **__):
+        return 'CB1'
+    monkeypatch.setattr('app.libs.unified_profiles.link_subscription_profile', link_profile)
+    monkeypatch.setattr('app.libs.investor_references.allocate_reference', allocate_reference)
+    monkeypatch.setattr('app.libs.subscription_admin_notifications.notify_subscription_super_admins', no_email)
     async def payment_email(**_):
         return "email"
     monkeypatch.setattr(subscriptions_core, "create_payment_instructions_email", payment_email)
