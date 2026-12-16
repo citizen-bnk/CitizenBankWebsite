@@ -25,7 +25,7 @@ def get_exchange_rates_from_api(ttl_hash=None):
     
     api_key = os.environ.get("EXCHANGERATE_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="ExchangeRate-API key is not configured.")
+        raise HTTPException(status_code=503, detail="Exchange rates are temporarily unavailable.")
 
     # Using LSL (Lesotho Loti) as the base currency
     url = f"https://v6.exchangerate-api.com/v6/{api_key}/latest/LSL"
@@ -41,12 +41,12 @@ def get_exchange_rates_from_api(ttl_hash=None):
             raise HTTPException(status_code=502, detail=f"Exchange rate API error: {error_type}")
         
         return data
+    except HTTPException:
+        raise
     except httpx.HTTPStatusError as e:
-        print(f"Error calling ExchangeRate-API: {e}")
-        raise HTTPException(status_code=502, detail="Failed to retrieve exchange rates.")
+        raise HTTPException(status_code=502, detail="Failed to retrieve exchange rates.") from None
     except Exception as e:
-        print(f"An unexpected error occurred: {e}")
-        raise HTTPException(status_code=500, detail="An internal server error occurred.")
+        raise HTTPException(status_code=503, detail="Exchange rates are temporarily unavailable.") from None
 
 
 def get_ttl_hash(seconds=3600):

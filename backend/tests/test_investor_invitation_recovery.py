@@ -20,6 +20,9 @@ class Connection:
         self.searched.append(args)
         return self.invitation
 
+    async def fetchval(self, query, *args):
+        return False
+
     async def execute(self, query, *args):
         self.writes.append((query, args))
 
@@ -39,7 +42,7 @@ async def test_unknown_invitation_returns_same_public_response_without_email(mon
         sent.append(kwargs)
 
     monkeypatch.setattr('app.apis.investor_invitations.get_db_connection', connection)
-    monkeypatch.setattr('app.apis.investor_invitations.send_email', send)
+    monkeypatch.setattr('app.apis.investor_invitations.enqueue_email', send)
     response = await resend_existing_invitation(ResendInvitationRequest(email='unknown@example.test'))
     assert response == {'ok': True, 'message': 'If an invitation is available, a new link has been sent.', 'next': '/'}
     assert not sent and not conn.writes
@@ -61,14 +64,14 @@ async def test_existing_invitation_is_renewed_and_sent_to_its_address(monkeypatc
         sent.append(kwargs)
 
     monkeypatch.setattr('app.apis.investor_invitations.get_db_connection', connection)
-    monkeypatch.setattr('app.apis.investor_invitations.send_email', send)
+    monkeypatch.setattr('app.apis.investor_invitations.enqueue_email', send)
     monkeypatch.setattr('app.apis.investor_invitations.get_frontend_path', lambda path: 'https://citizenbank.co.ls' + path)
     response = await resend_existing_invitation(ResendInvitationRequest(email=' Invited@Example.test '))
     assert response['next'] == '/'
     assert conn.searched == [('invited@example.test',)]
     assert conn.writes[0][1] == (12, 'existing-private-token')
-    assert sent[0]['to'] == 'invited@example.test'
-    assert 'https://citizenbank.co.ls/share-subscription?invite=existing-private-token' in sent[0]['content_html']
+    assert sent[0]['recipient_email'] == 'invited@example.test'
+    assert 'https://citizenbank.co.ls/share-subscription?invite=existing-private-token' in sent[0]['body_html']
 
 
 @pytest.mark.asyncio
@@ -86,6 +89,6 @@ async def test_recovery_is_throttled_per_invitation(monkeypatch):
         sent.append(kwargs)
 
     monkeypatch.setattr('app.apis.investor_invitations.get_db_connection', connection)
-    monkeypatch.setattr('app.apis.investor_invitations.send_email', send)
+    monkeypatch.setattr('app.apis.investor_invitations.enqueue_email', send)
     await resend_existing_invitation(ResendInvitationRequest(email='invited@example.test'))
     assert not conn.writes and not sent

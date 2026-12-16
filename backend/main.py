@@ -83,7 +83,6 @@ def import_api_routers() -> APIRouter:
             logger.exception("Unable to load API router %s", name)
             continue
 
-    print(routes.routes)
 
     return routes
 
@@ -215,6 +214,19 @@ def create_app() -> FastAPI:
     async def readiness():
         """A bounded check for the original investor database before promotion."""
         import asyncpg
+
+        # These files are read at runtime by settings, signing and certificate workflows.
+        root = pathlib.Path(__file__).resolve().parent
+        required_assets = (
+            "routers.json", "reference_data/baseline.json", "reference_data/invitation_policy.json",
+            "migrations/reference_data/000_baseline.sql", "migrations/reference_data/001_catalogue.sql",
+            "migrations/reference_data/002_settings.sql", "app/assets/safe-new-subscription-v2.txt",
+            "app/assets/safe-new-subscription-original.docx", "app/assets/safe-topup-original.docx",
+            "app/assets/cb-certificate-original.pdf", "app/assets/safe-conversion-pending.png",
+            "app/assets/subscriber-certificate-artwork.png",
+        )
+        if any(not (root / name).is_file() for name in required_assets):
+            return JSONResponse(status_code=503, content={"status":"unavailable", "issue":"WORKFLOW_ASSETS_UNAVAILABLE"})
 
         missing_routers = sorted(CRITICAL_ROUTERS & ROUTER_IMPORT_ERRORS.keys())
         if missing_routers:

@@ -37,6 +37,17 @@ def client(monkeypatch):
     monkeypatch.setenv("AUTH_PROVIDERS", json.dumps(ext))
     # Verify against our own test key instead of fetching Stack's keys over the network.
     monkeypatch.setattr(mw, "get_signing_key", lambda url, tok: (KEY.public_key(), "ES256"))
+    # Exercise token verification without contacting the account database or identity provider.
+    async def account_active(subject):
+        return None
+    async def identity(user, request):
+        return user
+    async def activate(user):
+        return None
+    monkeypatch.setattr(mw, "enforce_account_status", account_active)
+    monkeypatch.setattr(mw, "hydrate_stack_identity", identity)
+    import app.libs.investor_accounts as investor_accounts
+    monkeypatch.setattr(investor_accounts, "activate_imported_investor", activate)
     return TestClient(main.create_app(), raise_server_exceptions=False)
 
 

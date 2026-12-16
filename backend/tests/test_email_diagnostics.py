@@ -28,7 +28,12 @@ async def test_unrecorded_provider_id_is_not_a_message_lookup_oracle(monkeypatch
     assert error.value.status_code == 404
 
 @pytest.mark.asyncio
-async def test_unverified_account_cannot_open_connection_details():
+async def test_unverified_non_admin_cannot_open_connection_details(monkeypatch):
+    @asynccontextmanager
+    async def connection():
+        yield SimpleNamespace(fetchval=AsyncMock())
+    monkeypatch.setattr(api, 'db_connection', connection)
+    monkeypatch.setattr(api, 'legacy_roles', AsyncMock(return_value=['customer']))
     with pytest.raises(HTTPException) as error:
         await api.email_diagnostics(SimpleNamespace(sub='admin',email_verified=False))
     assert error.value.status_code == 403

@@ -23,6 +23,7 @@ async def reminder_list(person_id, can_restart=False):
             raise HTTPException(404, 'Investor profile unavailable.')
         rows = await conn.fetch('''SELECT s.subscription_id,s.total_amount,coalesce(s.amount_paid,0) AS amount_paid,
             s.status,s.payment_status,s.created_at,
+            (coalesce(s.payment_proof_verified,false) AND coalesce(s.amount_paid,0)<coalesce(s.total_amount,0)) AS payment_reconciliation_required,
             coalesce(r.sent_count,0) AS sent_count,coalesce(r.cycle,1) AS cycle,
             coalesce(r.enabled,false) AS enabled,r.last_sent_at,
             mail.status AS last_email_status,mail.created_at AS last_email_queued_at,mail.sent_at AS last_email_sent_at,
