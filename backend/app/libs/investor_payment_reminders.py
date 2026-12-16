@@ -40,7 +40,11 @@ INVITED = """EXISTS(SELECT 1 FROM invitations v WHERE v.role='investor'
     AND v.status IN ('pending','sent','accepted')
     AND (v.id=s.invitation_id OR lower(trim(v.email))=lower(trim(s.email))))"""
 
-ELIGIBLE = f"""(s.created_at >= now()-interval '90 days' OR {INVITED})
+CONFIRMED = """EXISTS(SELECT 1 FROM email_queue q
+    WHERE q.dedupe_key='subscription:'||s.subscription_id||':created'
+      AND q.status='sent' AND lower(trim(q.recipient_email))=lower(trim(s.email)))"""
+
+ELIGIBLE = f"""(s.created_at >= now()-interval '90 days' OR {INVITED} OR {CONFIRMED})
     AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
     AND s.status NOT IN ('cancelled','completed','rejected','withdrawn')
     AND coalesce(s.payment_status,'') IN ('unpaid','partial','pending','pending_payment')
@@ -67,24 +71,24 @@ async def still_eligible(conn, subscription_id, cycle, reminder_number):
         subscription_id, cycle, reminder_number-1, reminder_number)
 
 
-async def enable_invited_subscription_reminders(conn):
-    """Enroll eligible invited subscribers once. An existing admin choice always wins."""
+async def enable_subscription_reminders(conn):
+    """Enroll invited or confirmed subscribers once, preserving admin choices."""
     await conn.execute(f"""INSERT INTO subscription_payment_reminder_controls
         (subscription_id,enabled,enabled_by,enabled_at)
-        SELECT s.subscription_id,true,'system:invited-subscription',now()
+        SELECT s.subscription_id,true,'system:subscription-confirmation',now()
         FROM share_subscriptions s
         LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
             OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
         JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
         WHERE {ELIGIBLE}
-          AND {INVITED}
+          AND ({INVITED} OR {CONFIRMED})
         ON CONFLICT(subscription_id) DO NOTHING""")
 
 
 async def process_unpaid_reminders():
     queued = 0
     async with db_connection() as conn:
-        await enable_invited_subscription_reminders(conn)
+        await enable_subscription_reminders(conn)
         rows = await conn.fetch(f"""SELECT s.subscription_id,coalesce(s.user_id,i.provider_subject) AS user_id,s.full_name,s.email,
             greatest(coalesce(s.total_amount,0)-coalesce(s.amount_paid,0),0) AS amount_due,
             coalesce(s.source_reference,s.certificate_number,s.subscription_id) AS reference,
