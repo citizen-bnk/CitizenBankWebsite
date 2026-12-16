@@ -120,3 +120,35 @@ async def profile_service(request: Request, by_subject: bool = False) -> dict:
             "credentials_revoked_before": cutoff.isoformat() if cutoff else None,
             "profile": dict(profile) if profile else {"full_name": person["display_name"] or "", "version": 1},
         }
+
+
+async def link_identity(request: Request) -> dict:
+    """Provision only the provider subject authenticated by a trusted server."""
+    from app.libs.platform_people import ensure_person
+    body = await request.body()
+    if len(body) > 2000:
+        raise HTTPException(422, "Identity request is too large")
+    subject = verify_profile_proof(request.headers.get("x-citizen-profile-token", ""),
+        "POST", body, os.environ.get("PROFILE_SERVICE_SECRET", ""), purpose="identity-link")
+    try:
+        data = json.loads(body)
+        email = data["email"].strip().lower()
+        name = (data.get("name") or email).strip()
+        if data.get("verified") is not True or len(email) > 254 or "@" not in email or len(name) > 150:
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(422, "A verified provider email is required") from None
+    async with db_connection() as conn:
+        async with conn.transaction():
+            existing = await conn.fetchrow("SELECT email,status FROM user_profiles WHERE user_id=$1 FOR UPDATE", subject)
+            if existing and existing["status"] != "active":
+                raise HTTPException(403, "Account access is restricted")
+            if existing and (existing["email"] or "").strip().lower() != email:
+                raise HTTPException(409, "Account email requires reconciliation")
+            await ensure_basic_profile(conn, subject, email, name)
+            await conn.execute("UPDATE user_profiles SET email_verified=true WHERE user_id=$1 AND NOT email_verified", subject)
+            person = await ensure_person(conn, subject)
+            status = await conn.fetchval("SELECT status FROM platform.person WHERE id=$1", __import__('uuid').UUID(person["person_id"]))
+            if status != "active":
+                raise HTTPException(403, "Account access is restricted")
+            return {"linked": True, "person_id": person["person_id"], "roles": person["roles"]}

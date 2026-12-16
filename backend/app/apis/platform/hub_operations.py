@@ -209,7 +209,7 @@ async def investor_directory(conn, can_manage_sensitive=False):
           AND r.subject_key=i.person_id::text AND r.status='open') AS identity_review
         FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
         LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
-        WHERE NOT EXISTS(SELECT 1 FROM invitations qa WHERE qa.accepted_by=i.provider_subject
+        WHERE p.status<>'closed' AND NOT EXISTS(SELECT 1 FROM invitations qa WHERE qa.accepted_by=i.provider_subject
             AND qa.message='Citizen QA 20261114')
         ORDER BY lower(coalesce(u.full_name,p.display_name,'')),i.person_id""")
     return {'investors':[dict(row) for row in profiles],'invitations':await investor_invitations(conn),
@@ -301,7 +301,7 @@ async def dispatch(request, website_user=None):
             raise ValueError()
     except (ValueError, TypeError, KeyError):
         raise HTTPException(422, 'Invalid workspace request.') from None
-    if website_user and operation not in ('investment.directory', 'investment.update',
+    if website_user and operation not in ('identity.review','identity.merge','investment.directory', 'investment.update',
                                            'investment.portfolio', 'investment.certificate', 'investment.request_documents',
                                            'investment.source_records', 'investment.reminders.list','investment.reminders.set',
                                            'investment.communications.suspend','investment.communications.restore',
@@ -316,6 +316,8 @@ async def dispatch(request, website_user=None):
             raise HTTPException(403, 'Active verified staff identity required.')
         roles = {r['role_name'] for r in await conn.fetch('''SELECT r.role_name FROM user_roles u
             JOIN roles r ON r.id=u.role_id WHERE u.user_id=$1''', subject)}
+        if operation.startswith('identity.') and 'super_admin' not in roles:
+            raise HTTPException(403, 'Only a super administrator can reconcile identities.')
         if not roles & {'super_admin', 'admin'} or (operation.startswith('board.') and 'super_admin' not in roles):
             raise HTTPException(403, 'Your role cannot perform this action.')
         # Only the authoritative assigned role can exempt an authenticated Super Admin.
@@ -324,6 +326,17 @@ async def dispatch(request, website_user=None):
                 'message':'Verify your Citizen account email before managing investor records.'})
         actor = User(sub=subject,email=person['primary_email'],name=person['display_name'],email_verified=True)
 
+        if operation == 'identity.review':
+            rows=await conn.fetch('''SELECT r.id::text AS review_id,i.person_id::text AS source_id,
+                p.display_name AS investor,i.contact_email AS investor_email,u.user_id,u.full_name AS account_name,
+                u.email AS account_email,u.email_verified
+                FROM platform.migration_review r JOIN investor_profiles i ON i.person_id::text=r.subject_key
+                JOIN platform.person p ON p.id=i.person_id
+                CROSS JOIN LATERAL jsonb_array_elements(r.detail->'candidate_accounts') c
+                JOIN user_profiles u ON u.user_id=c->>'user_id'
+                WHERE r.kind='investor_profile_identity' AND r.status='open' AND p.status='active'
+                ORDER BY p.display_name''')
+            return {'reviews':[dict(row) for row in rows]}
         if operation == 'investment.source_records':
             rows=await conn.fetch('''SELECT s.source_id,s.source_sheet,s.source_row,s.record_name,s.person_id::text,
                 p.display_name AS canonical_name,s.source_date,s.source_url,s.source_data,s.review_status,s.review_note
@@ -350,7 +363,7 @@ async def dispatch(request, website_user=None):
                 p.display_name AS full_name,i.contact_email AS email,i.contact_phone AS phone,i.investment_purpose,i.version,
                 i.contact_status,i.activation_status,i.entity_type
                 FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
-                ORDER BY p.display_name LIMIT 500""")
+                WHERE p.status<>'closed' ORDER BY p.display_name LIMIT 500""")
             offer = await conn.fetchrow('''SELECT price_per_share,min_shares,currency FROM share_classes
                 WHERE class_name='Class B' AND is_active LIMIT 1''')
             return {'subscriptions':[dict(row) for row in subscriptions],'investors':[dict(row) for row in profiles],'offer':dict(offer) if offer else None}
@@ -381,6 +394,9 @@ async def dispatch(request, website_user=None):
             return {'candidates':[dict(row) for row in candidates]}
 
     try:
+        if operation == 'identity.merge':
+            from app.libs.person_merge import merge_investor
+            return await merge_investor(data,actor)
         if operation == 'investment.reminders.set':
             from app.libs.investor_control_center import set_reminder
             return await set_reminder(data,actor,'super_admin' in roles)

@@ -124,6 +124,12 @@ async def platform_subject_service(request: Request) -> dict:
     return await profile_service(request, by_subject=True)
 
 
+@router.post("/identity-service")
+async def platform_identity_service(request: Request) -> dict:
+    from .profile_service import link_identity
+    return await link_identity(request)
+
+
 @router.post("/hub-operations")
 async def hub_operations(request: Request):
     """Narrow private bridge for the Hub's canonical administration workspace."""

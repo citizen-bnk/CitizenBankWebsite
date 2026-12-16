@@ -21,6 +21,8 @@ type Invitation = {
   sent_at: string | null; expires_at: string | null; provider_message_id?:string|null;
 };
 
+type IdentityReview = {source_id:string;investor:string;investor_email:string|null;user_id:string;account_name:string;account_email:string;email_verified:boolean};
+
 type Records = { investors: Profile[]; invitations: Invitation[]; can_manage_sensitive?:boolean };
 type Props = {
   request: (operation: string, data?: Record<string, unknown>) => Promise<unknown>;
@@ -52,6 +54,9 @@ const showDate = (value: string | null) => value
   : 'â€”';
 
 export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab, onPortfolio, onProposeForBoard }: Props) {
+  const [reviews,setReviews]=useState<IdentityReview[]>([]);
+  const [review,setReview]=useState<IdentityReview>();
+  const [reviewOpen,setReviewOpen]=useState(false);
   const [records, setRecords] = useState<Records>();
   const [tab, setTab] = useState<'profiles' | 'invitations'>('profiles');
   const [search, setSearch] = useState('');
@@ -63,6 +68,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
   const [issue, setIssue] = useState('');
   const [formIssue, setFormIssue] = useState('');
   const [notice, setNotice] = useState('');
+  const reviewDialog=useRef<HTMLDialogElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const inviteDialog=useRef<HTMLDialogElement>(null);
   const [inviteError,setInviteError]=useState('');
@@ -88,6 +94,21 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
     if (selected && !dialog.current?.open) dialog.current?.showModal();
     if (!selected && dialog.current?.open) dialog.current.close();
   }, [selected]);
+
+  async function openReviews(){
+    setBusy(true);setIssue('');
+    try{const result=await request('identity.review') as {reviews:IdentityReview[]};setReviews(result.reviews);setReview(undefined);setFormIssue('');setReviewOpen(true);reviewDialog.current?.showModal();}
+    catch(error){setIssue(error instanceof Error?error.message:'Could not load identity reviews.');}
+    finally{setBusy(false);}
+  }
+  async function mergeReview(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();if(!review||busy)return;const data=new FormData(event.currentTarget);
+    setBusy(true);setFormIssue('');
+    try{await request('identity.merge',{source_id:review.source_id,user_id:review.user_id,confirmed:data.get('confirmed')==='on',reason:data.get('reason')});
+      setReviews(items=>items.filter(item=>item.source_id!==review.source_id));setReview(undefined);setNotice('Investor records linked.');await load();}
+    catch(error){setFormIssue(error instanceof Error?error.message:'Could not merge these records.');}
+    finally{setBusy(false);}
+  }
 
   function switchTab(next: 'profiles' | 'invitations') {
     window.history.replaceState(null,'',window.location.pathname+window.location.search+(next==='invitations'?'#invitations':''));
@@ -164,6 +185,20 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
   const start = (currentPage - 1) * 15;
 
   return <section className="investor-directory" aria-label="Manage investors">
+    <dialog ref={reviewDialog} onClose={()=>setReviewOpen(false)}>
+      {reviewOpen&&<><h2>Review investor identities</h2>
+      {!reviews.length&&<p>No open identity reviews.</p>}
+      {!review&&reviews.map(item=><p key={item.source_id+item.user_id}><button type="button" onClick={()=>{setReview(item);setFormIssue('');}}>{item.investor} · {item.account_name}</button></p>)}
+      {review&&<form onSubmit={mergeReview}><p>Investor: {review.investor} · {review.investor_email||'No email'}</p>
+        <p>Account: {review.account_name} · {review.account_email} · {review.email_verified?'Verified email':'Email unverified'}</p>
+        {!review.email_verified&&<p>The account email must be verified before linking.</p>}
+        <label>Evidence and reason <textarea name="reason" required minLength={10} maxLength={1000}/></label>
+        <label><input name="confirmed" type="checkbox" required/> I have confirmed these records belong to the same person.</label>
+        {formIssue&&<p role="alert">{formIssue}</p>}
+        <button type="submit" disabled={busy||!review.email_verified}>Link records</button>
+        <button type="button" onClick={()=>setReview(undefined)}>Back</button></form>}
+      <button type="button" onClick={()=>reviewDialog.current?.close()}>Close</button></>}
+    </dialog>
     <div className="investor-directory-controls">
       <button type="button" onClick={()=>{setInviteError('');inviteDialog.current?.showModal();}}>Invite investor</button>
       <button type="button" aria-pressed={tab === 'profiles'} onClick={() => switchTab('profiles')}>
@@ -172,6 +207,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
       <button type="button" aria-pressed={tab === 'invitations'} onClick={() => switchTab('invitations')}>
         Invited investors {records ? '(' + records.invitations.length + ')' : ''}
       </button>
+      {records?.can_manage_sensitive&&<button type="button" onClick={()=>void openReviews()} disabled={busy}>Review duplicate identities</button>}
       <button type="button" onClick={() => void load()} disabled={loading}>Refresh</button>
     </div>
     {issue && <p role="alert">{issue} <button onClick={() => void load()}>Retry</button></p>}
