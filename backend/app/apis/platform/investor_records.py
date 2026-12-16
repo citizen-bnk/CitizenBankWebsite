@@ -24,17 +24,21 @@ def _uuid(value, message='Choose a valid record.'):
 
 
 async def _member_profile(conn, user):
-    row = await conn.fetchrow('''SELECT i.person_id,i.provider_subject,p.display_name,
+    row = await conn.fetchrow('''SELECT i.person_id,p.display_name,
             coalesce(up.full_name,p.display_name) AS full_name,up.id_number,up.nationality
         FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
         LEFT JOIN platform.identity_mapping m ON m.person_id=i.person_id AND m.provider='stack_auth' AND m.status='verified'
-        LEFT JOIN user_profiles up ON up.user_id=coalesce(i.provider_subject,m.subject)
+        LEFT JOIN user_profiles up ON up.user_id=$1
         WHERE i.provider_subject=$1 OR m.subject=$1 ORDER BY (i.provider_subject=$1) DESC LIMIT 1''', user.sub)
     if not row:
         raise HTTPException(404, 'Your investor profile is not linked yet. Contact support to link your shareholder record.')
-    is_member = await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM cap_table_working_records c
-        WHERE c.person_id=$1 AND c.kind='member_register' AND c.quantity>0
-          AND coalesce(c.reconciliation_status,'') NOT IN ('excluded','withdrawn'))''',row['person_id'])
+    is_member = await conn.fetchval('''SELECT
+        EXISTS(SELECT 1 FROM cap_table_working_records c
+            WHERE c.person_id=$1 AND c.kind='member_register' AND c.quantity>0
+              AND coalesce(c.reconciliation_status,'') NOT IN ('excluded','withdrawn'))
+        OR EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+            WHERE ur.user_id=$2 AND r.role_name='shareholder')''',
+        row['person_id'],user.sub)
     if not is_member:
         raise HTTPException(403, 'Beneficiary records are available to registered shareholders.')
     beneficiary_id = await conn.fetchval('''INSERT INTO investor_beneficiaries(person_id,full_name,identity_type,
@@ -122,14 +126,19 @@ async def upload_beneficiary_document(user, beneficiary_id: str, file: UploadFil
     key=f'investor-dossiers/{profile["person_id"]}/beneficiaries/{beneficiary}/{uuid.uuid4().hex}/{name}'
     try: await run_in_threadpool(runtime.storage.binary.put,key,content)
     except Exception: raise HTTPException(503,'The private document store is unavailable. Retry; no dossier record was created.') from None
-    async with db_transaction() as conn:
-        document=await conn.fetchrow('''INSERT INTO investor_dossier_documents(person_id,beneficiary_id,document_kind,
-            filename,content_type,file_size_bytes,storage_key,uploaded_by)
-            VALUES($1,$2,'beneficiary_identity',$3,$4,$5,$6,$7) RETURNING id::text,created_at''',
-            profile['person_id'],beneficiary,name,media,len(content),key,user.sub)
-        await conn.execute('''INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
-            VALUES($1,'investor.beneficiary_document_uploaded','person',$2,jsonb_build_object('kind','beneficiary_identity'))''',
-            user.sub,str(profile['person_id']))
+    try:
+        async with db_transaction() as conn:
+            document=await conn.fetchrow('''INSERT INTO investor_dossier_documents(person_id,beneficiary_id,document_kind,
+                filename,content_type,file_size_bytes,storage_key,uploaded_by)
+                VALUES($1,$2,'beneficiary_identity',$3,$4,$5,$6,$7) RETURNING id::text,created_at''',
+                profile['person_id'],beneficiary,name,media,len(content),key,user.sub)
+            await conn.execute('''INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
+                VALUES($1,'investor.beneficiary_document_uploaded','person',$2,jsonb_build_object('kind','beneficiary_identity'))''',
+                user.sub,str(profile['person_id']))
+    except Exception:
+        try: await run_in_threadpool(runtime.storage.binary.delete,key)
+        except Exception: pass
+        raise HTTPException(503,'The document could not be filed in the investor dossier. Retry the upload.') from None
     return {'saved':True,'document':{'id':document['id'],'filename':name,'content_type':media,'created_at':document['created_at']}}
 
 
@@ -151,14 +160,19 @@ async def upload_dossier_document(user, person_id: str, document_kind: str, file
     storage_key=f'investor-dossiers/{key_person}/{document_kind}/{uuid.uuid4().hex}/{name}'
     try: await run_in_threadpool(runtime.storage.binary.put,storage_key,content)
     except Exception: raise HTTPException(503,'The private document store is unavailable. Retry; no dossier record was created.') from None
-    async with db_transaction() as conn:
-        doc=await conn.fetchrow('''INSERT INTO investor_dossier_documents(person_id,document_kind,filename,
-            content_type,file_size_bytes,storage_key,uploaded_by)
-            VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,created_at''',
-            key_person,document_kind,name,media,len(content),storage_key,user.sub)
-        await conn.execute('''INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
-            VALUES($1,'investor.dossier_document_uploaded','person',$2,jsonb_build_object('kind',$3::text,'document_id',$4::text))''',
-            user.sub,str(key_person),document_kind,doc['id'])
+    try:
+        async with db_transaction() as conn:
+            doc=await conn.fetchrow('''INSERT INTO investor_dossier_documents(person_id,document_kind,filename,
+                content_type,file_size_bytes,storage_key,uploaded_by)
+                VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,created_at''',
+                key_person,document_kind,name,media,len(content),storage_key,user.sub)
+            await conn.execute('''INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
+                VALUES($1,'investor.dossier_document_uploaded','person',$2,jsonb_build_object('kind',$3::text,'document_id',$4::text))''',
+                user.sub,str(key_person),document_kind,doc['id'])
+    except Exception:
+        try: await run_in_threadpool(runtime.storage.binary.delete,storage_key)
+        except Exception: pass
+        raise HTTPException(503,'The document could not be filed in the investor dossier. Retry the upload.') from None
     return {'saved':True,'document':{'id':doc['id'],'filename':name,'document_kind':document_kind,'created_at':doc['created_at']}}
 
 

@@ -109,3 +109,22 @@ ON CONFLICT (person_id) WHERE is_self DO UPDATE SET
     profile_status=CASE WHEN investor_beneficiaries.profile_status='needs_information'
         AND EXCLUDED.profile_status='ready' THEN 'ready' ELSE investor_beneficiaries.profile_status END,
     updated_at=now();
+
+-- Shareholder accounts can be authoritative even when a legacy register row has not yet
+-- been linked to the canonical person_id. Add their self record without replacing any
+-- existing beneficiary information.
+INSERT INTO investor_beneficiaries(person_id,full_name,identity_type,identity_number,nationality,
+    relationship,is_self,profile_status,created_by)
+SELECT DISTINCT i.person_id,
+    coalesce(nullif(trim(u.full_name),''),nullif(trim(p.display_name),''),'Shareholder'),
+    CASE WHEN nullif(trim(u.id_number),'') IS NULL THEN 'unknown' ELSE 'national_id' END,
+    nullif(trim(u.id_number),''),nullif(trim(u.nationality),''),'Self — initial record',true,
+    CASE WHEN nullif(trim(u.id_number),'') IS NOT NULL AND nullif(trim(u.nationality),'') IS NOT NULL
+        THEN 'ready' ELSE 'needs_information' END,'system:shareholder-self-beneficiary-role-seed'
+FROM investor_profiles i
+JOIN platform.person p ON p.id=i.person_id
+LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
+WHERE i.entity_type='person' AND i.provider_subject IS NOT NULL
+  AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+      WHERE ur.user_id=i.provider_subject AND r.role_name='shareholder')
+ON CONFLICT (person_id) WHERE is_self DO NOTHING;

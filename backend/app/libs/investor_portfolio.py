@@ -52,9 +52,12 @@ async def investor_portfolio(person_id):
                         THEN 'ready' ELSE 'needs_information' END,'system:investor-portfolio'
                 FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
                 LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
-                WHERE i.person_id=$1 AND EXISTS(SELECT 1 FROM cap_table_working_records c
-                    WHERE c.person_id=i.person_id AND c.kind='member_register' AND c.quantity>0
-                    AND coalesce(c.reconciliation_status,'') NOT IN ('excluded','withdrawn'))
+                WHERE i.person_id=$1 AND (
+                    EXISTS(SELECT 1 FROM cap_table_working_records c
+                        WHERE c.person_id=i.person_id AND c.kind='member_register' AND c.quantity>0
+                          AND coalesce(c.reconciliation_status,'') NOT IN ('excluded','withdrawn'))
+                    OR EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                        WHERE ur.user_id=i.provider_subject AND r.role_name='shareholder'))
                 ON CONFLICT (person_id) WHERE is_self DO UPDATE SET
                     full_name=CASE WHEN investor_beneficiaries.full_name='Shareholder' THEN EXCLUDED.full_name ELSE investor_beneficiaries.full_name END,
                     identity_type=CASE WHEN investor_beneficiaries.identity_number IS NULL THEN EXCLUDED.identity_type ELSE investor_beneficiaries.identity_type END,
