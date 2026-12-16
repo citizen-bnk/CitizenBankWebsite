@@ -111,6 +111,28 @@ async def process_engagement():
                     WHERE email=$1 FOR UPDATE""",item['email'])
                 if not state or state['stopped_at'] or state['next_due_at']>datetime.now(timezone.utc):
                     continue
+                if state['phase'] in ('invitation','setup'):
+                    subscribed=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM share_subscriptions s
+                        WHERE (s.invitation_id=$1 OR lower(trim(s.email))=$2)
+                        AND coalesce(s.status,'') NOT IN ('cancelled','rejected','withdrawn'))''',
+                        state['invitation_id'],state['email'])
+                    if subscribed:
+                        await conn.execute('''UPDATE investor_engagement_state SET stopped_at=now(),
+                            stop_reason='subscription_created',updated_at=now() WHERE email=$1''',state['email'])
+                        stats['stopped']+=1
+                        continue
+                if state['phase']=='profile':
+                    payment_reminders=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM share_subscriptions s
+                        JOIN subscription_payment_reminder_controls c ON c.subscription_id=s.subscription_id
+                        WHERE c.enabled AND c.sent_count<2 AND (s.user_id=$1 OR lower(trim(s.email))=$2)
+                        AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
+                        AND coalesce(s.status,'') NOT IN ('cancelled','completed','rejected','withdrawn'))''',
+                        state['user_id'],state['email'])
+                    if payment_reminders:
+                        await conn.execute('''UPDATE investor_engagement_state SET next_due_at=now()+interval '3 days',
+                            updated_at=now() WHERE email=$1''',state['email'])
+                        stats['skipped']+=1
+                        continue
                 invite=None
                 if state['phase'] in ('invitation','setup'):
                     invite=await conn.fetchrow('''SELECT i.*,

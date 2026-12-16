@@ -36,7 +36,11 @@ def reminder_body(name, subscription_id, reference, amount_due, reminder_number)
     return title, render_email(title, content)
 
 
-ELIGIBLE = """s.created_at >= now()-interval '90 days'
+INVITED = """EXISTS(SELECT 1 FROM invitations v WHERE v.role='investor'
+    AND v.status IN ('pending','sent','accepted')
+    AND (v.id=s.invitation_id OR lower(trim(v.email))=lower(trim(s.email))))"""
+
+ELIGIBLE = f"""(s.created_at >= now()-interval '90 days' OR {INVITED})
     AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
     AND s.status NOT IN ('cancelled','completed','rejected','withdrawn')
     AND coalesce(s.payment_status,'') IN ('unpaid','partial','pending','pending_payment')
@@ -45,14 +49,16 @@ ELIGIBLE = """s.created_at >= now()-interval '90 days'
     AND p.status='active' AND p.email_verified=true
     AND lower(trim(p.email))=lower(trim(s.email))
     AND lower(s.email) NOT LIKE '%.test'
-    AND coalesce(i.communications_suspended_at IS NULL,true)"""
+    AND coalesce(i.communications_suspended_at IS NULL,true)
+    AND NOT EXISTS(SELECT 1 FROM investor_engagement_state e
+        WHERE e.email=lower(trim(s.email)) AND e.paused_until>now())"""
 
 
 async def still_eligible(conn, subscription_id, cycle, reminder_number):
     return await conn.fetchval(f"""SELECT EXISTS(SELECT 1 FROM share_subscriptions s
-        JOIN user_profiles p ON p.user_id=s.user_id
         LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
             OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
+        JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
         JOIN subscription_payment_reminder_controls r ON r.subscription_id=s.subscription_id
         WHERE s.subscription_id=$1 AND {ELIGIBLE}
           AND r.enabled=true AND r.cycle=$2 AND r.sent_count=$3 AND r.sent_count<2
@@ -61,19 +67,34 @@ async def still_eligible(conn, subscription_id, cycle, reminder_number):
         subscription_id, cycle, reminder_number-1, reminder_number)
 
 
+async def enable_invited_subscription_reminders(conn):
+    """Enroll eligible invited subscribers once. An existing admin choice always wins."""
+    await conn.execute(f"""INSERT INTO subscription_payment_reminder_controls
+        (subscription_id,enabled,enabled_by,enabled_at)
+        SELECT s.subscription_id,true,'system:invited-subscription',now()
+        FROM share_subscriptions s
+        LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
+            OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
+        JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
+        WHERE {ELIGIBLE}
+          AND {INVITED}
+        ON CONFLICT(subscription_id) DO NOTHING""")
+
+
 async def process_unpaid_reminders():
     queued = 0
     async with db_connection() as conn:
-        rows = await conn.fetch(f"""SELECT s.subscription_id,s.user_id,s.full_name,s.email,
+        await enable_invited_subscription_reminders(conn)
+        rows = await conn.fetch(f"""SELECT s.subscription_id,coalesce(s.user_id,i.provider_subject) AS user_id,s.full_name,s.email,
             greatest(coalesce(s.total_amount,0)-coalesce(s.amount_paid,0),0) AS amount_due,
             coalesce(s.source_reference,s.certificate_number,s.subscription_id) AS reference,
             c.cycle,c.sent_count,
             CASE WHEN c.sent_count=0 THEN 1 ELSE 2 END AS reminder_number
             FROM share_subscriptions s
             JOIN subscription_payment_reminder_controls c ON c.subscription_id=s.subscription_id
-            JOIN user_profiles p ON p.user_id=s.user_id
             LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
                 OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
+            JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
             WHERE {ELIGIBLE} AND c.enabled=true AND c.sent_count<2
               AND ((c.sent_count=0 AND s.created_at<=now()-interval '24 hours')
                 OR (c.sent_count=1 AND c.last_sent_at<=now()-interval '7 days'))

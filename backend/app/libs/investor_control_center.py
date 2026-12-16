@@ -55,7 +55,7 @@ async def set_reminder(data, actor, can_restart=False):
         subscription = await conn.fetchrow('''SELECT s.subscription_id,s.email AS subscription_email,s.total_amount,coalesce(s.amount_paid,0) amount_paid,
             s.status,s.payment_status,s.payment_proof_path,s.payment_proof_verified,
             u.email AS account_email,u.status AS account_status,u.email_verified
-            FROM share_subscriptions s LEFT JOIN user_profiles u ON u.user_id=s.user_id WHERE s.subscription_id=$1 AND
+            FROM share_subscriptions s LEFT JOIN user_profiles u ON u.user_id=coalesce(s.user_id,$3::text) WHERE s.subscription_id=$1 AND
               (s.investor_person_id=$2 OR ($3::text IS NOT NULL AND s.user_id=$3)) FOR UPDATE OF s''',
             subscription_id,person,profile['provider_subject'])
         if not subscription:
