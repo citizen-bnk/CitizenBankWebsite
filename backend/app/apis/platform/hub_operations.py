@@ -119,6 +119,10 @@ async def manage_investor_invitation(operation, data, actor):
             AND role='investor' FOR UPDATE""", invitation_id)
         if not invitation:
             raise HTTPException(404, 'Investor invitation unavailable.')
+        suspended=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles
+            WHERE communications_suspended_at IS NOT NULL AND lower(contact_email)=lower($1))''',invitation['email'])
+        if suspended and operation!='invitation.cancel':
+            raise HTTPException(409,'Investor communications are suspended. Restore them before sending an invitation or setup email.')
         if operation == 'invitation.cancel':
             if invitation['status'] not in ('pending', 'sent', 'expired'):
                 raise HTTPException(409, 'An accepted or cancelled invitation cannot be cancelled here. Manage account access instead.')
@@ -140,7 +144,8 @@ async def manage_investor_invitation(operation, data, actor):
                 subject='Your Citizen Bank invitation',
                 body_html='<p>Your private Citizen invitation is ready.</p><p><a href="'+html.escape(link,quote=True)+'">Accept invitation</a></p><p>Set up your password and basic profile to continue.</p>',
                 created_by=actor.sub,conn=conn,priority='high',
-                dedupe_key='investor-invitation-resend:'+str(invitation_id)+':'+str(int(time.time())//120))
+                dedupe_key='investor-invitation-resend:'+str(invitation_id)+':'+str(int(time.time())//120),
+                communication_scope='investor')
             await conn.execute("""INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
                 VALUES($1,'investor.invitation_resent','invitation',$2,$3::jsonb)""",
                 actor.sub,str(invitation_id),json.dumps({'queue_id':queued['queue_id']}))
@@ -172,6 +177,9 @@ async def create_investor_invitation(data, actor):
             ORDER BY created_at DESC LIMIT 1""",address)
         if existing:
             return {'saved':True,'existing':True,'invitation_id':existing,'message':'This investor already has an invitation. Open Invited investors to review or resend it.'}
+        if await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles
+            WHERE communications_suspended_at IS NOT NULL AND lower(contact_email)=$1)''',address):
+            raise HTTPException(409,'Investor communications are suspended. Restore them before creating an invitation.')
         offer = await approved_offer(conn)
         token = str(uuid.uuid4())
         invitation_id = await conn.fetchval("""INSERT INTO invitations(email,full_name,role,invitation_type,
@@ -182,26 +190,28 @@ async def create_investor_invitation(data, actor):
         queued=await enqueue_email(recipient_email=address,recipient_name=entry.full_name,
             subject='Your Citizen Bank investor invitation',
             body_html='<p>Hello '+html.escape(entry.full_name)+',</p><p>You are invited to Citizen Bank.</p><p><a href="'+html.escape(link,quote=True)+'">Accept invitation</a></p><p>Set up your password and basic profile to explore the private investor area.</p>',
-            created_by=actor.sub,conn=conn,priority='high',dedupe_key='investor-invitation:'+str(invitation_id)+':initial')
+            created_by=actor.sub,conn=conn,priority='high',dedupe_key='investor-invitation:'+str(invitation_id)+':initial',
+            communication_scope='investor')
         await conn.execute("""INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
             VALUES($1,'investor.invitation_queued','invitation',$2,$3::jsonb)""",actor.sub,str(invitation_id),json.dumps({'queue_id':queued['queue_id']}))
         return {'saved':True,'invitation_id':invitation_id,'message':'Invitation saved and queued for email delivery. Track it under Invited investors.'}
 
 
-async def investor_directory(conn):
+async def investor_directory(conn, can_manage_sensitive=False):
     profiles = await conn.fetch("""SELECT i.person_id::text, i.provider_subject AS account_id,
         coalesce(u.full_name,p.display_name,'Investor') AS full_name,
         coalesce(u.email,i.contact_email) AS email,
         coalesce(u.phone,i.contact_phone) AS phone, u.country, u.version AS account_version,
         coalesce(u.investment_purpose,i.investment_purpose) AS investment_purpose,
         i.version,i.contact_status,i.activation_status,i.entity_type,i.relationship,
-        u.status AS account_status
+        u.status AS account_status,i.communications_suspended_at,i.communications_suspension_reason
         FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
         LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
         WHERE NOT EXISTS(SELECT 1 FROM invitations qa WHERE qa.accepted_by=i.provider_subject
             AND qa.message='Citizen QA 20261114')
         ORDER BY lower(coalesce(u.full_name,p.display_name,'')),i.person_id""")
-    return {'investors':[dict(row) for row in profiles],'invitations':await investor_invitations(conn)}
+    return {'investors':[dict(row) for row in profiles],'invitations':await investor_invitations(conn),
+        'can_manage_sensitive':bool(can_manage_sensitive)}
 
 
 async def investor_invitations(conn):
@@ -290,8 +300,11 @@ async def dispatch(request, website_user=None):
     except (ValueError, TypeError, KeyError):
         raise HTTPException(422, 'Invalid workspace request.') from None
     if website_user and operation not in ('investment.directory', 'investment.update',
-                                           'investment.portfolio', 'investment.certificate',
-                                           'investment.source_records', 'invitation.list', 'invitation.create', 'invitation.resend', 'invitation.cancel'):
+                                           'investment.portfolio', 'investment.certificate', 'investment.request_documents',
+                                           'investment.source_records', 'investment.reminders.list','investment.reminders.set',
+                                           'investment.communications.suspend','investment.communications.restore',
+                                           'investment.mandates.list','investment.mandates.set','investment.mandates.revoke',
+                                           'invitation.list', 'invitation.create', 'invitation.resend', 'invitation.cancel'):
         raise HTTPException(404, 'Workspace action unavailable.')
     async with db_connection() as conn:
         person = await conn.fetchrow('''SELECT p.primary_email,p.display_name
@@ -318,7 +331,13 @@ async def dispatch(request, website_user=None):
         if operation == 'invitation.list':
             return {'invitations':await investor_invitations(conn)}
         if operation == 'investment.directory':
-            return await investor_directory(conn)
+            return await investor_directory(conn,'super_admin' in roles)
+        if operation == 'investment.reminders.list':
+            from app.libs.investor_control_center import reminder_list
+            return await reminder_list(data.get('person_id'),'super_admin' in roles)
+        if operation == 'investment.mandates.list':
+            from app.libs.investor_control_center import mandate_list
+            return await mandate_list(data.get('person_id'),'super_admin' in roles)
         if operation == 'investment.list':
             from app.libs.investor_portfolio import include_registered_investors
             await include_registered_investors(conn)
@@ -360,10 +379,30 @@ async def dispatch(request, website_user=None):
             return {'candidates':[dict(row) for row in candidates]}
 
     try:
+        if operation == 'investment.reminders.set':
+            from app.libs.investor_control_center import set_reminder
+            return await set_reminder(data,actor,'super_admin' in roles)
+        if operation == 'investment.communications.suspend':
+            from app.libs.investor_control_center import set_communications
+            return await set_communications(data,actor,True,'super_admin' in roles)
+        if operation == 'investment.communications.restore':
+            from app.libs.investor_control_center import set_communications
+            return await set_communications(data,actor,False,'super_admin' in roles)
+        if operation == 'investment.mandates.set':
+            from app.libs.investor_control_center import set_share_admin
+            return await set_share_admin(data,actor,'super_admin' in roles)
+        if operation == 'investment.mandates.revoke':
+            from app.libs.investor_control_center import revoke_share_admin
+            return await revoke_share_admin(data,actor,'super_admin' in roles)
         if operation == 'invitation.create':
             return await create_investor_invitation(data,actor)
         if operation in ('invitation.resend','invitation.cancel'):
             return await manage_investor_invitation(operation,data,actor)
+        if operation == 'investment.request_documents':
+            if 'super_admin' not in roles:
+                raise HTTPException(403, 'Only a Super Admin can request CEO signatures.')
+            from app.libs.investor_signing_packs import request_pack
+            return await request_pack(actor.sub,str(data.get('subscription_id','')),data.get('confirm_safe_basis') is True,data.get('terms'))
         if operation == 'investment.provision':
             from app.libs.investor_accounts import provision_investor
             return await provision_investor(str(data.get('person_id','')),actor.sub)

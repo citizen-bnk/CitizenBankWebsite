@@ -210,7 +210,7 @@ async def create_subscription_record(
             body_html=email_html,
             recipient_id=user_id,
             created_by='system',
-            priority='high'
+            priority='high',communication_scope='investor'
         )
         
         print(f"📧 Payment instructions email queued for {request.email}")

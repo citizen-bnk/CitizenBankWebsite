@@ -157,7 +157,7 @@ async def transfers_transfer_shares(
                 """,
                 recipient_id=source['user_id'],
                 created_by=user.sub,
-                priority='high'
+                priority='high',communication_scope='investor'
             )
             
             # Email to new owner
@@ -180,7 +180,7 @@ async def transfers_transfer_shares(
                 """,
                 recipient_id=recipient['id'],
                 created_by=user.sub,
-                priority='high'
+                priority='high',communication_scope='investor'
             )
             
             print(f"📧 Transfer notification emails queued")
@@ -330,7 +330,7 @@ async def transfers_convert_share_class(
                 """,
                 recipient_id=subscription['user_id'],
                 created_by=user.sub,
-                priority='high'
+                priority='high',communication_scope='investor'
             )
             print(f"📧 Conversion notification sent to {subscription['email']}")
         except Exception as e:

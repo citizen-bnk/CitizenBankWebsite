@@ -183,7 +183,7 @@ async def issue_certificate_for_subscription(
         ),
         recipient_id=subscription['user_id'],
         created_by='system',
-        priority='high'
+        priority='high',communication_scope='investor'
     )
     
     # Return certificate data
@@ -479,7 +479,7 @@ async def regenerate_certificate_with_new_data(
         ),
         recipient_id=subscription['user_id'],
         created_by='system',
-        priority='high'
+        priority='high',communication_scope='investor'
     )
     
     return {

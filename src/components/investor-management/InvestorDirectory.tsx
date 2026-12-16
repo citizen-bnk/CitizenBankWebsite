@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import './investor-directory.css';
+import { InvestorAdminControls } from './InvestorAdminControls';
 
 type Profile = {
   person_id: string; account_id: string | null; full_name: string;
@@ -10,6 +11,7 @@ type Profile = {
   investment_purpose: string | null; relationship: string;
   version: number; account_version: number | null; account_status: string | null;
   activation_status: string; contact_status: string; entity_type: string;
+  communications_suspended_at?: string|null; communications_suspension_reason?:string|null;
 };
 
 type Invitation = {
@@ -18,7 +20,7 @@ type Invitation = {
   sent_at: string | null; expires_at: string | null; provider_message_id?:string|null;
 };
 
-type Records = { investors: Profile[]; invitations: Invitation[] };
+type Records = { investors: Profile[]; invitations: Invitation[]; can_manage_sensitive?:boolean };
 type Props = {
   request: (operation: string, data?: Record<string, unknown>) => Promise<unknown>;
   accountUrl: string;
@@ -63,6 +65,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
   const dialog = useRef<HTMLDialogElement>(null);
   const inviteDialog=useRef<HTMLDialogElement>(null);
   const [inviteError,setInviteError]=useState('');
+  const [controlsProfile,setControlsProfile]=useState<Profile>();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -193,10 +196,12 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
             <span>{profile.entity_type === 'organisation' ? 'Organisation' : accountLabels[profile.activation_status] || profile.activation_status}
               {' · '}{contactLabels[profile.contact_status] || profile.contact_status}
               {profile.account_status === 'suspended' ? ' · Account suspended' : ''}</span>
+            {profile.communications_suspended_at&&<span className="investor-communication-suspended">Investor communications suspended</span>}
           </div>
           <RecordActions label={profile.full_name}>
             <button type="button" onClick={() => { setFormIssue(''); setSelected(profile); }}>Manage profile</button>
             <button type="button" onClick={() => onPortfolio(profile.person_id)}>Preview certificates & portfolio</button>
+            <button type="button" onClick={()=>setControlsProfile(profile)}>Payment reminders & controls</button>
             {onProposeForBoard&&<button type="button" onClick={()=>onProposeForBoard(profile.person_id)}>Propose for board</button>}
           </RecordActions>
         </li>)}
@@ -256,6 +261,9 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
         <div className="investor-directory-actions"><button type="submit" disabled={busy}>{busy?'Saving…':'Save invitation'}</button><button type="button" disabled={busy} onClick={()=>inviteDialog.current?.close()}>Cancel</button></div>
       </form>
     </dialog>
+    {controlsProfile&&<InvestorAdminControls profile={controlsProfile} request={request}
+      canManageSensitive={records?.can_manage_sensitive===true} onClose={()=>setControlsProfile(undefined)}
+      onChanged={async()=>{await load();}}/>}
   </section>;
 }
 

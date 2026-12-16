@@ -230,6 +230,8 @@ async def core_create_subscription(request: SubscriptionRequest, user: Authorize
             purchase_currency, purchase_exchange_rate, amount_in_purchase_currency,
             effective_share_price, promotion['id'] if promotion else None, request.idempotency_key, fingerprint, user.sub)
         
+        from app.libs.investor_references import allocate_reference
+        document_reference = await allocate_reference(conn,subscription_id)
         print(f"✅ New subscription created: {subscription_id} - {request.full_name} - {request.num_shares:,} shares - {purchase_currency}")
         
         # Commit the message with the subscription; a durable worker sends it later.
@@ -240,7 +242,7 @@ async def core_create_subscription(request: SubscriptionRequest, user: Authorize
         await enqueue_email(recipient_email=request.email,recipient_name=request.full_name,
             subject=f'Subscription confirmation - {subscription_id}',body_html=email_html,
             recipient_id=user.sub,created_by=user.sub,priority='high',conn=conn,
-            dedupe_key=f'subscription:{subscription_id}:created')
+            dedupe_key=f'subscription:{subscription_id}:created',communication_scope='investor')
 
         # Optional reminders use a savepoint so missing optional infrastructure
         # cannot poison the financial transaction.

@@ -84,7 +84,8 @@ async def queue_setup(invitation):
         url=get_frontend_base_url().rstrip('/')+'/invite-acceptance?setup='+code
         await enqueue_email(recipient_email=invitation['email'],recipient_name=invitation.get('full_name') or 'Citizen member',
             subject='Set up your Citizen account',body_html=f'<h2>Invitation accepted</h2><p>Set your password and basic profile.</p><p><a href="{html.escape(url)}">Set up my account</a></p><p>This private link expires in one hour. If you did not request it, contact Citizen support.</p>',
-            created_by='invitation_onboarding',conn=conn,dedupe_key='invitation-setup:'+str(ticket),priority='high')
+            created_by='invitation_onboarding',conn=conn,dedupe_key='invitation-setup:'+str(ticket),priority='high',
+            communication_scope='investor' if invitation.get('role')=='investor' else 'general')
 
 
 async def grant_invited_role(conn,row,subject,name,position):
@@ -237,7 +238,8 @@ async def onboarding(request):
                 from app.libs.email_queue import enqueue_email
                 await enqueue_email(recipient_email=email,recipient_name=invitation['full_name'] or 'Citizen member',
                     subject='Accept your Citizen invitation',body_html=f'<p><a href="{html.escape(url)}">Review and accept invitation</a></p>',
-                    created_by='invitation_recovery',dedupe_key='invite-recovery:'+str(invitation['id'])+':'+datetime.now(timezone.utc).strftime('%Y%m%d%H'))
+                    created_by='invitation_recovery',dedupe_key='invite-recovery:'+str(invitation['id'])+':'+datetime.now(timezone.utc).strftime('%Y%m%d%H'),
+                    communication_scope='investor' if invitation.get('role')=='investor' else 'general')
             return {'message':GENERIC}
         from main import get_stack_auth_config
         config=get_stack_auth_config() or {}

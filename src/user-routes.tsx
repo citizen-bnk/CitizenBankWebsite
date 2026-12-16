@@ -1,3 +1,4 @@
+import DocumentSigning from './pages/DocumentSigning';
 import BackOfficeWorkspace from './pages/BackOfficeWorkspace';
 import InvestorManagement from './pages/InvestorManagement';
 import InvestorInvitations from './pages/InvestorInvitations';
@@ -237,6 +238,7 @@ const originalRoutes: RouteObject[] = [
 	{ path: "/offline", element: <Offline /> },
 	{ path: "/privacy-policy", element: <PrivacyPolicy /> },
 	{ path: "/privacypolicy", element: <PrivacyPolicy /> },
+	{ path: "/document-signing", element: <UserGuard><DocumentSigning /></UserGuard> },
 	{ path: "/profile", element: <UserGuard><Profile /></UserGuard> },
 	{ path: "/security-tips", element: <SecurityTips /> },
 	{ path: "/securitytips", element: <SecurityTips /> },

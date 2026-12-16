@@ -183,7 +183,8 @@ async def send_subscription_created_email(
         subject=subject,
         body_html=body_html,
         created_by=created_by_admin_id,
-        priority="high",conn=conn,dedupe_key=f"subscription:{subscription_id}:created"
+        priority="high",conn=conn,dedupe_key=f"subscription:{subscription_id}:created",
+        communication_scope='investor'
     )
     
     print(f"✉️ Queued subscription created email to {email} (new_user={is_new_user})")
@@ -298,7 +299,7 @@ async def send_payment_confirmed_email(
         subject=subject,
         body_html=body_html,
         created_by=created_by_admin_id,
-        priority="high"
+        priority="high",communication_scope='investor'
     )
     
     print(f"✉️ Queued payment confirmation email to {email}")
@@ -425,7 +426,7 @@ async def send_certificate_ready_email(
         subject=subject,
         body_html=body_html,
         created_by=created_by_admin_id,
-        priority="normal"
+        priority="normal",communication_scope='investor'
     )
     
     print(f"✉️ Queued certificate ready email to {email}")

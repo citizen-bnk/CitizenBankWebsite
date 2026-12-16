@@ -10,7 +10,6 @@ from app.libs.email_queue import get_db_connection, enqueue_email
 from app.libs.rbac import check_user_has_any_role
 from app.libs.email_templates import create_investor_invitation_email
 from app.libs.url_helpers import get_frontend_path
-from app.libs.email_service import send_email
 from html import escape
 import re
 
@@ -82,6 +81,10 @@ async def resend_existing_invitation(body: ResendInvitationRequest) -> dict[str,
                 )
                 if not invitation or invitation['status'] not in ('pending', 'sent'):
                     return generic
+                suspended = await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles
+                    WHERE communications_suspended_at IS NOT NULL AND lower(trim(contact_email))=lower(trim($1)))''',address)
+                if suspended:
+                    return generic
                 # A public request may resend one invitation at most once per ten minutes.
                 sent_at = invitation['sent_at']
                 if sent_at and (datetime.now(sent_at.tzinfo) - sent_at).total_seconds() < 600:
@@ -98,8 +101,11 @@ async def resend_existing_invitation(body: ResendInvitationRequest) -> dict[str,
                 html = (f"<p>Hello {name},</p><p>Your private Citizen Digital investment invitation is ready.</p>"
                         f"<p><a href=\"{link}\">Continue to share subscription</a></p>"
                         "<p>If you did not request this, you can ignore this message.</p>")
-                await send_email(to=address, subject='Your Citizen Digital investor invitation',
-                                 content_html=html, sender_type='invitations')
+                await enqueue_email(recipient_email=address,recipient_name=invitation['full_name'] or 'Investor',
+                    subject='Your Citizen Digital investor invitation',body_html=html,
+                    created_by='investor_invitation_recovery',conn=conn,
+                    dedupe_key='invite-recovery:'+str(invitation['id'])+':'+datetime.now().strftime('%Y%m%d%H%M'),
+                    communication_scope='investor')
         except Exception as exc:
             # The email address is never exposed through the public response.
             print(f"Investor invitation recovery could not be delivered: {type(exc).__name__}")
@@ -122,7 +128,8 @@ async def queue_investor_email(conn, invitation, lead, actor, html):
     import json
     queued = await enqueue_email(recipient_email=lead['email'], recipient_name=lead['full_name'] or 'Investor',
         subject='Exclusive Investment Opportunity - Citizen Digital Bank', body_html=html,
-        created_by=actor, conn=conn, dedupe_key=f"investor-invitation:{invitation['id']}:initial")
+        created_by=actor, conn=conn, dedupe_key=f"investor-invitation:{invitation['id']}:initial",
+        communication_scope='investor')
     await conn.execute("UPDATE invitations SET status='pending',sent_at=NULL WHERE id=$1", invitation['id'])
     await conn.execute("""INSERT INTO platform.audit_log(actor,action,target_type,target_id,detail)
         VALUES($1,'investor.invitation_queued','invitation',$2,$3::jsonb)""",

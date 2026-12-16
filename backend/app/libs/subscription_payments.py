@@ -115,7 +115,7 @@ async def record_payment_for_subscription(
             ),
             recipient_id=subscription['user_id'],
             created_by='system',
-            priority='high'
+            priority='high',communication_scope='investor'
         )
         print(f"📧 Payment receipt email queued: {receipt_number}")
         
@@ -233,55 +233,7 @@ async def send_payment_reminders(
     conn: asyncpg.Connection,
     days_before_deadline: int = 7
 ) -> int:
-    """
-    Send payment reminder emails to subscribers with pending payments.
-    
-    Args:
-        conn: Database connection
-        days_before_deadline: Days before deadline to send reminder
-        
-    Returns:
-        Number of reminders sent
-    """
-    reminder_date = datetime.now().date() + timedelta(days=days_before_deadline)
-    
-    # Get subscriptions with upcoming deadlines
-    subscriptions = await conn.fetch("""
-        SELECT subscription_id, user_id, full_name, email, num_shares,
-               total_amount, amount_paid, payment_deadline
-        FROM share_subscriptions
-        WHERE status IN ('pending', 'partial')
-          AND payment_deadline = $1
-    """, reminder_date)
-    
-    reminders_sent = 0
-    
-    for sub in subscriptions:
-        try:
-            balance = Decimal(str(sub['total_amount'])) - Decimal(str(sub['amount_paid']))
-            
-            email_html = await create_payment_reminder_email(
-                recipient_name=sub['full_name'],
-                subscription_id=sub['subscription_id'],
-                balance=float(balance),
-                deadline=sub['payment_deadline'].strftime('%d %B %Y')
-            )
-            
-            await enqueue_email(
-                recipient_email=sub['email'],
-                recipient_name=sub['full_name'],
-                subject=f"Payment Reminder - Subscription {sub['subscription_id']}",
-                body_html=email_html,
-                recipient_id=sub['user_id'],
-                created_by='system',
-                priority='normal'
-            )
-            
-            reminders_sent += 1
-            print(f"📧 Payment reminder sent to {sub['email']}")
-            
-        except Exception as e:
-            print(f"⚠️ Failed to send reminder to {sub['email']}: {e}")
-    
-    print(f"✅ Sent {reminders_sent} payment reminders")
-    return reminders_sent
+    """Legacy entry point delegates to the opt-in reminder worker."""
+    from app.libs.investor_payment_reminders import process_unpaid_reminders
+    result=await process_unpaid_reminders()
+    return int(result.get('queued',0))

@@ -223,11 +223,12 @@ async def send_new_document_notification(
     )
     
     await enqueue_email(
-        to_email=to_email,
+        recipient_email=to_email,
+        recipient_name=recipient_name,
         subject=f"New Document Available: {document_name}",
         body_html=html_content,
-        category="data_room",
-        priority=2
+        created_by='data_room',
+        priority='normal',communication_scope='investor'
     )
 
 
@@ -243,11 +244,12 @@ async def send_agreement_reminder(
     )
     
     await enqueue_email(
-        to_email=to_email,
+        recipient_email=to_email,
+        recipient_name=recipient_name,
         subject="Action Required: Sign Data Room Agreements",
         body_html=html_content,
-        category="data_room",
-        priority=1  # Higher priority
+        created_by='data_room',
+        priority='high',communication_scope='investor'
     )
 
 
@@ -269,9 +271,10 @@ async def send_document_access_alert(
     )
     
     await enqueue_email(
-        to_email=to_email,
+        recipient_email=to_email,
+        recipient_name=admin_name,
         subject=f"Data Room Access Alert: {document_name}",
         body_html=html_content,
-        category="data_room_audit",
-        priority=3  # Lower priority for audit notifications
+        created_by='data_room_audit',
+        priority='low'
     )

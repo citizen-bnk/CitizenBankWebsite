@@ -321,7 +321,7 @@ async def documents_send_welcome_package(subscription_id: str, user: AuthorizedU
                 ),
                 recipient_id=subscription['user_id'],
                 created_by=user.sub,
-                priority='high'
+                priority='high',communication_scope='investor'
             )
             
             print(f"📧 Welcome package sent to {subscription['email']}")

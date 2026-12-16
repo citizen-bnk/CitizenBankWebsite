@@ -16,7 +16,7 @@ from app.env import Mode, mode
 from app.libs.welcome_letter_generator import generate_welcome_letter as gen_welcome_letter_pdf
 from app.libs.receipt_generator import generate_receipt
 from app.libs.google_drive_service import GoogleDriveService
-from app.libs.email_service import send_email
+from app.libs.email_queue import enqueue_email
 
 
 async def generate_welcome_letter_document(
@@ -88,18 +88,21 @@ async def generate_welcome_letter_document(
     
     # Send email notification
     try:
-        await send_email(
-            to=subscription['email'],
+        await enqueue_email(
+            recipient_email=subscription['email'],
+            recipient_name=subscription['full_name'],
             subject="Your Citizen Bank Welcome Letter",
-            content_html=f"""
+            body_html=f"""
             <p>Dear {subscription['full_name']},</p>
-            <p>Welcome to Citizen Bank!</p>
-            <p>Your welcome letter has been generated and is attached to this email.</p>
-            <p><a href="{document_url or '#'}">View Welcome Letter</a></p>
+            <p>Your Citizen Bank welcome letter is ready.</p>
+            {f'<p><a href="{document_url}">View Welcome Letter</a></p>' if document_url else '<p>Sign in to your investor portfolio to view your documents.</p>'}
             <p>Best regards,<br>Citizen Bank Team</p>
             """,
-            content_text=f"Dear {subscription['full_name']},\n\nWelcome to Citizen Bank!\n\nYour welcome letter has been generated.\n\nBest regards,\nCitizen Bank Team",
-            sender_type="shares"
+            recipient_id=subscription.get('user_id'),
+            created_by=requested_by,
+            conn=conn,
+            dedupe_key=f"welcome-letter:{subscription['subscription_id']}:{drive_file_id or int(datetime.utcnow().timestamp())}",
+            communication_scope='investor'
         )
     except Exception as email_error:
         print(f"⚠️ Email sending failed: {str(email_error)}")

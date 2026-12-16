@@ -14,7 +14,8 @@ async def enqueue_email(recipient_email:str,recipient_name:str,subject:Optional[
     created_by:str='system',recipient_id:Optional[str]=None,body_text:Optional[str]=None,
     template_id:Optional[int]=None,priority:str='normal',scheduled_for:Optional[datetime]=None,
     max_retries:int=3,conn=None,dedupe_key:Optional[str]=None,template_name:Optional[str]=None,
-    variables:Optional[dict]=None,sent_by:Optional[str]=None,metadata:Optional[dict]=None)->Dict:
+    variables:Optional[dict]=None,sent_by:Optional[str]=None,metadata:Optional[dict]=None,
+    communication_scope:str='general')->Dict:
     owns_connection=conn is None
     if owns_connection:conn=await get_db_connection()
     try:
@@ -27,6 +28,7 @@ async def enqueue_email(recipient_email:str,recipient_name:str,subject:Optional[
                 subject=subject.replace('{{'+key+'}}',str(value))
                 body_html=body_html.replace('{{'+key+'}}',escape(str(value)))
         if not subject or not isinstance(body_html,str):raise ValueError('Email subject and rendered content are required.')
+        if communication_scope not in {'general','investor'}:raise ValueError('Invalid email communication scope.')
         from app.libs.email_brand import brand_outgoing,plain_email
         body_html=brand_outgoing(subject,body_html)
         body_text=body_text or plain_email(body_html)
@@ -34,12 +36,12 @@ async def enqueue_email(recipient_email:str,recipient_name:str,subject:Optional[
             from datetime import timezone
             scheduled_for=scheduled_for.astimezone(timezone.utc).replace(tzinfo=None)
         row=await conn.fetchrow("""INSERT INTO email_queue(queue_id,recipient_email,recipient_name,recipient_id,
-            subject,body_html,body_text,template_id,priority,scheduled_for,max_retries,created_by,dedupe_key)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+            subject,body_html,body_text,template_id,priority,scheduled_for,max_retries,created_by,dedupe_key,communication_scope)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
             ON CONFLICT(dedupe_key) DO UPDATE SET dedupe_key=EXCLUDED.dedupe_key
             RETURNING queue_id,status,created_at""",
             'EQ-'+uuid.uuid4().hex[:12].upper(),recipient_email,recipient_name,recipient_id,subject,
-            body_html,body_text,template_id,priority,scheduled_for or datetime.utcnow(),max_retries,sent_by or created_by,dedupe_key)
+            body_html,body_text,template_id,priority,scheduled_for or datetime.utcnow(),max_retries,sent_by or created_by,dedupe_key,communication_scope)
         return {'queue_id':row['queue_id'],'status':row['status'],'scheduled_for':row['created_at'],
                 'recipient_email':recipient_email,'recipient_name':recipient_name,'subject':subject}
     finally:
@@ -62,6 +64,28 @@ async def process_email_queue(batch_size:int=10)->Dict:
             if index:await asyncio.sleep(0.55)
             stats['processed']+=1
             try:
+                key=email.get('dedupe_key') or ''
+                if key.startswith('unpaid-subscription-reminder:'):
+                    await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_REQUIRES_ADMIN_OPT_IN',updated_at=now() WHERE id=$1",email['id'])
+                    continue
+                reminder = None
+                if key.startswith('share-payment-reminder:'):
+                    from app.libs.investor_payment_reminders import still_eligible, PREFIX
+                    parts=key[len(PREFIX):].rsplit(':',2)
+                    try: reminder=(parts[0],int(parts[1]),int(parts[2]))
+                    except (ValueError,IndexError): reminder=None
+                    if not reminder or not await still_eligible(conn,*reminder):
+                        await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_NO_LONGER_DUE',updated_at=now() WHERE id=$1",email['id'])
+                        continue
+                if email.get('communication_scope')=='investor':
+                    suspended=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles i
+                        LEFT JOIN user_profiles p ON p.user_id=i.provider_subject
+                        WHERE i.communications_suspended_at IS NOT NULL AND
+                          ((i.provider_subject IS NOT NULL AND i.provider_subject=$1) OR
+                           lower(coalesce(nullif(trim(i.contact_email),''),p.email,''))=lower($2)))''',email['recipient_id'],email['recipient_email'])
+                    if suspended:
+                        await conn.execute("UPDATE email_queue SET status='cancelled',last_error='INVESTOR_COMMUNICATIONS_SUSPENDED',updated_at=now() WHERE id=$1",email['id'])
+                        continue
                 result=await send_email(to=email['recipient_email'],subject=email['subject'],
                     content_html=email['body_html'],content_text=email['body_text'] or '',
                     sender_type='shares',idempotency_key=email['queue_id'],preserve_rendered=True)
@@ -71,6 +95,13 @@ async def process_email_queue(batch_size:int=10)->Dict:
                     raise RuntimeError('Email provider did not return a message reference')
                 async with conn.transaction():
                     await conn.execute("UPDATE email_queue SET status='sent',sent_at=now(),updated_at=now(),last_error=NULL WHERE id=$1",email['id'])
+                    if reminder:
+                        sub_id,cycle,number=reminder
+                        await conn.execute('''UPDATE subscription_payment_reminder_controls SET
+                            sent_count=sent_count+1,last_sent_at=now(),
+                            enabled=CASE WHEN sent_count+1>=2 THEN false ELSE true END,updated_at=now()
+                            WHERE subscription_id=$1 AND cycle=$2 AND enabled=true AND sent_count=$3''',
+                            sub_id,cycle,number-1)
                     await conn.execute("""INSERT INTO email_history(email_id,queue_id,recipient_id,recipient_email,
                         recipient_name,subject,body_html,status,sent_at,sent_by,template_id)
                         VALUES($1,$2,$3,$4,$5,$6,$7,'sent',now(),'system',$8)

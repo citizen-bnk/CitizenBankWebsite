@@ -275,6 +275,8 @@ async def create_subscription_on_behalf(
             invitation_id, share_price, promotion['id'] if promotion else None, body.idempotency_key, fingerprint, user.sub, body.installment_plan if body.payment_method == 'installment' else None
         )
         
+        from app.libs.investor_references import allocate_reference
+        document_reference = await allocate_reference(conn,subscription_id)
         print(f"✅ Created subscription {subscription_id} (ID: {subscription['id']})")
         
         # Log audit trail

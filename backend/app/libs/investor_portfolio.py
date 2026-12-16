@@ -42,6 +42,27 @@ async def investor_portfolio(person_id):
             JOIN platform.person p ON p.id=i.person_id WHERE i.person_id=$1""",key)
         if not profile:
             raise HTTPException(404,'Investor profile unavailable.')
+        if profile['entity_type']=='person':
+            await conn.execute('''INSERT INTO investor_beneficiaries(person_id,full_name,identity_type,identity_number,
+                nationality,relationship,is_self,profile_status,created_by)
+                SELECT i.person_id,coalesce(nullif(trim(u.full_name),''),p.display_name,'Shareholder'),
+                    CASE WHEN nullif(trim(u.id_number),'') IS NULL THEN 'unknown' ELSE 'national_id' END,
+                    nullif(trim(u.id_number),''),nullif(trim(u.nationality),''),'Self — initial record',true,
+                    CASE WHEN nullif(trim(u.id_number),'') IS NOT NULL AND nullif(trim(u.nationality),'') IS NOT NULL
+                        THEN 'ready' ELSE 'needs_information' END,'system:investor-portfolio'
+                FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
+                LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
+                WHERE i.person_id=$1 AND EXISTS(SELECT 1 FROM cap_table_working_records c
+                    WHERE c.person_id=i.person_id AND c.kind='member_register' AND c.quantity>0
+                    AND coalesce(c.reconciliation_status,'') NOT IN ('excluded','withdrawn'))
+                ON CONFLICT (person_id) WHERE is_self DO UPDATE SET
+                    full_name=CASE WHEN investor_beneficiaries.full_name='Shareholder' THEN EXCLUDED.full_name ELSE investor_beneficiaries.full_name END,
+                    identity_type=CASE WHEN investor_beneficiaries.identity_number IS NULL THEN EXCLUDED.identity_type ELSE investor_beneficiaries.identity_type END,
+                    identity_number=coalesce(investor_beneficiaries.identity_number,EXCLUDED.identity_number),
+                    nationality=coalesce(investor_beneficiaries.nationality,EXCLUDED.nationality),
+                    profile_status=CASE WHEN investor_beneficiaries.profile_status='needs_information'
+                        AND EXCLUDED.profile_status='ready' THEN 'ready' ELSE investor_beneficiaries.profile_status END,
+                    updated_at=now()''',key)
         holdings=await conn.fetch("""SELECT source_sheet,source_row,kind,quantity,reference,source_status,
             reconciliation_status,review_note,units_under_review,source_date FROM cap_table_working_records
             WHERE person_id=$1 ORDER BY kind,source_row""",key)
@@ -55,17 +76,38 @@ async def investor_portfolio(person_id):
         certificate_evidence=await conn.fetch('''SELECT evidence_key,reference,filename,source_kind,stamp_status,
             sample_required,match_status,email_evidence,review_note FROM investor_certificate_evidence
             WHERE person_id=$1 ORDER BY reference,source_kind,filename''',key)
+        signing_packs=await conn.fetch('''SELECT d.subscription_id,d.document_reference,d.version,d.status,d.last_issue,d.drive_url
+            FROM investor_signing_packs d JOIN share_subscriptions s ON s.subscription_id=d.subscription_id
+            WHERE (s.investor_person_id=$1 OR (s.user_id=$2 AND $2 IS NOT NULL))
+            AND d.status<>'superseded' ''',key,profile['provider_subject'])
         safe_documents=await conn.fetch('''SELECT d.id::text,d.subscription_id,d.version,d.status,d.pdf_sha256,
             d.prepared_at,d.investor_signed_at FROM investor_safe_documents d
             JOIN share_subscriptions s ON s.subscription_id=d.subscription_id
             WHERE s.investor_person_id=$1 OR (s.user_id=$2 AND $2 IS NOT NULL)
             ORDER BY d.prepared_at DESC''',key,profile['provider_subject'])
+        beneficiaries=await conn.fetch('''SELECT id::text,full_name,identity_type,identity_number,nationality,
+            relationship,is_self,profile_status,updated_at FROM investor_beneficiaries
+            WHERE person_id=$1 AND profile_status<>'inactive' ORDER BY is_self DESC,created_at''',key)
+        dossier_documents=await conn.fetch('''SELECT d.id::text,d.document_kind,d.beneficiary_id::text,d.filename,
+            d.content_type,d.file_size_bytes,d.created_at,u.full_name AS uploaded_by_name
+            FROM investor_dossier_documents d LEFT JOIN user_profiles u ON u.user_id=d.uploaded_by
+            WHERE d.person_id=$1 ORDER BY d.created_at DESC''',key)
+        mandates=await conn.fetch('''SELECT m.id::text,m.delegated_user_id,m.reason,m.status,m.appointed_at,
+            p.full_name AS delegate_name,p.email AS delegate_email,m.evidence_document_id::text,
+            d.filename AS evidence_filename FROM shareholder_admin_mandates m
+            LEFT JOIN user_profiles p ON p.user_id=m.delegated_user_id
+            LEFT JOIN investor_dossier_documents d ON d.id=m.evidence_document_id
+            WHERE m.person_id=$1 ORDER BY m.appointed_at DESC''',key)
     return {'person_id':str(key),'name':profile['display_name'],'email':profile['contact_email'],
         'contact_status':profile['contact_status'],'activation_status':profile['activation_status'],
         'holdings':[dict(row) for row in holdings],'subscriptions':[dict(row) for row in subscriptions],
         'source_evidence':[{**dict(row),'source_data':json.loads(row['source_data']) if isinstance(row['source_data'],str) else row['source_data']} for row in evidence],
         'certificate_evidence':[{**dict(row),'email_evidence':json.loads(row['email_evidence']) if isinstance(row['email_evidence'],str) else row['email_evidence']} for row in certificate_evidence],
         'safe_documents':[dict(row) for row in safe_documents],
+        'beneficiaries':[dict(row) for row in beneficiaries],
+        'dossier_documents':[dict(row) for row in dossier_documents],
+        'share_admin_mandates':[dict(row) for row in mandates],
+        'signing_packs':[dict(row) for row in signing_packs],
         'certificates':[dict(row) for row in certificates],'source_documents':[dict(row) for row in documents],'template_source':TEMPLATE_SOURCE}
 
 

@@ -143,7 +143,7 @@ async def process_engagement():
                 await enqueue_email(recipient_email=state['email'],recipient_name=name,
                     recipient_id=state['user_id'],subject=title,body_html=body,
                     created_by='investor_engagement',conn=conn,
-                    dedupe_key=f"investor-engagement:{state['email']}:{count}")
+                    dedupe_key=f"investor-engagement:{state['email']}:{count}",communication_scope='investor')
                 if count>=MAX_MESSAGES:
                     await conn.execute("""UPDATE investor_engagement_state SET message_count=$2,
                         last_queued_at=now(),stopped_at=now(),stop_reason='sequence_complete',

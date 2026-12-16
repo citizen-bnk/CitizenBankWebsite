@@ -8,7 +8,7 @@ from typing import Literal
 from urllib.parse import quote
 
 import asyncpg
-from fastapi import APIRouter, HTTPException, Response, Request, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Response, Request, BackgroundTasks, UploadFile, File, Form
 from pydantic import BaseModel
 
 from app.auth import AuthorizedUser
@@ -36,6 +36,26 @@ class AuthorizeSafeBody(BaseModel):
     document_sha256: str
     authorize: bool
 
+
+class AuthorizeSigningPackBody(BaseModel):
+    safe_sha256: str
+    certificate_sha256: str
+    authorize: bool
+
+@router.get('/signing-packs/{pack_id}')
+async def get_signing_pack(pack_id: str, user: AuthorizedUser):
+    from app.libs.investor_signing_packs import pack_details
+    return await pack_details(user,pack_id)
+
+@router.get('/signing-packs/{pack_id}/{kind}')
+async def get_signing_pack_pdf(pack_id: str, kind: str, user: AuthorizedUser):
+    from app.libs.investor_signing_packs import pack_pdf
+    return await pack_pdf(user,pack_id,kind)
+
+@router.post('/signing-packs/{pack_id}/sign')
+async def sign_signing_pack(pack_id: str, body: AuthorizeSigningPackBody, user: AuthorizedUser):
+    from app.libs.investor_signing_packs import sign_pack
+    return await sign_pack(user,pack_id,body.safe_sha256,body.certificate_sha256,body.authorize)
 
 @router.get('/investor-signature')
 async def get_investor_signature_status(user: AuthorizedUser):
@@ -120,6 +140,47 @@ async def website_investor_administration(request: Request, user: AuthorizedUser
     from fastapi.encoders import jsonable_encoder
     from fastapi.responses import JSONResponse
     return JSONResponse(jsonable_encoder(result), headers={'Cache-Control': 'private, no-store'})
+
+
+@router.get('/my-beneficiaries')
+async def my_investor_beneficiaries(user: AuthorizedUser):
+    from .investor_records import beneficiary_list
+    from fastapi.responses import JSONResponse
+    return JSONResponse(await beneficiary_list(user),headers={'Cache-Control':'private, no-store'})
+
+
+@router.post('/my-beneficiaries')
+async def save_my_investor_beneficiary(body: dict, user: AuthorizedUser):
+    from .investor_records import BeneficiaryBody, save_beneficiary
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.responses import JSONResponse
+    return JSONResponse(jsonable_encoder(await save_beneficiary(user,BeneficiaryBody.model_validate(body))),
+        headers={'Cache-Control':'private, no-store'})
+
+
+@router.post('/my-beneficiaries/{beneficiary_id}/documents')
+async def upload_my_beneficiary_document(user: AuthorizedUser, beneficiary_id: str, file: UploadFile = File(...)):
+    from .investor_records import upload_beneficiary_document
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.responses import JSONResponse
+    return JSONResponse(jsonable_encoder(await upload_beneficiary_document(user,beneficiary_id,file)),
+        headers={'Cache-Control':'private, no-store'})
+
+
+@router.post('/investor-dossier-documents')
+async def upload_investor_dossier_document(user: AuthorizedUser, person_id: str = Form(...),
+        document_kind: str = Form(...), file: UploadFile = File(...)):
+    from .investor_records import upload_dossier_document
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.responses import JSONResponse
+    return JSONResponse(jsonable_encoder(await upload_dossier_document(user,person_id,document_kind,file)),
+        headers={'Cache-Control':'private, no-store'})
+
+
+@router.get('/investor-dossier-documents/{document_id}')
+async def get_investor_dossier_document(document_id: str, user: AuthorizedUser):
+    from .investor_records import read_dossier_document
+    return await read_dossier_document(user,document_id)
 
 
 @router.post("/invitation-onboarding")

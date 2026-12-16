@@ -36,7 +36,7 @@ async def _admin(conn, user_id):
 
 
 def _template(template):
-    raw = TEMPLATE_FILE.read_bytes()
+    raw = TEMPLATE_FILE.read_bytes().replace(b"\r\n", b"\n")
     if SHA(raw) != template['source_sha256']:
         raise HTTPException(503, 'The approved SAFE template differs from its recorded version. Ask an administrator to restore it.')
     return raw.decode('utf-8-sig')

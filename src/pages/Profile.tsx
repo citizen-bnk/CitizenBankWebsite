@@ -79,6 +79,8 @@ type BoardMemberData = {
   status: string;
 };
 
+const canSeeSignature = (email?:string) => ['tumilebonjo@gmail.com','tumi@citizenbank.co.ls'].includes((email||'').trim().toLowerCase());
+
 const Profile = () => {
   const navigate = useNavigate();
   const { profile: profileFromStore, fetchProfile, activeStage, setActiveStage } = useUserProfile();
@@ -168,6 +170,7 @@ const Profile = () => {
   };
 
   const availableStages = profile?.profile_stages || ['basic'];
+  const canSaveSignature = canSeeSignature(profile?.email);
   const canSeeInvestor = !!profile?.has_investment_subscription ||
     userRoles.some(role => ['investor', 'shareholder'].includes(role)) ||
     (availableStages.includes('advanced') && !userRoles.some(role => ['employee', 'back_office', 'admin', 'super_admin', 'board_member'].includes(role)));
@@ -236,11 +239,12 @@ const Profile = () => {
           <Button variant="outline" onClick={() => setSection('contact')}>Edit contact details</Button>
         </section>
         <div className="grid sm:grid-cols-2 gap-3">
-          {(activeStage === 'basic' ? [['personal','Personal details'],['photo','Photo & introduction'],['cv','Your CV'],['settings','Preferences & security']] : activeStage === 'standard' ? [['identity','Identity verification'],['address','Residential address'],...(profile.account_type === 'business' ? [['business','Business details']] : [])] : [['professional','Professional details'],...(canSeeInvestor ? [['investor','Investor details'],['signature','Document signature']] : []),...(boardData ? [['board','Board information']] : [])]).map(([key,label]) =>
+          {(activeStage === 'basic' ? [['personal','Personal details'],['photo','Photo & introduction'],['cv','Your CV'],['settings','Preferences & security']] : activeStage === 'standard' ? [['identity','Identity verification'],['address','Residential address'],...(profile.account_type === 'business' ? [['business','Business details']] : [])] : [['professional','Professional details'],...(canSeeInvestor ? [['investor','Investor details']] : []),...(canSeeInvestor || canSaveSignature ? [['signature','Document signature']] : []),...(boardData ? [['board','Board information']] : [])]).map(([key,label]) =>
             <button key={key} onClick={() => setSection(key)} className="flex items-center justify-between gap-4 rounded-xl border bg-white p-5 text-left hover:border-purple-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-500"><span className="font-medium">{label}</span><span aria-hidden="true">↗</span></button>)}
         </div>
         <p className="text-xs text-gray-500 mt-4">Additional information is requested when a service needs it.</p>
-        {canSeeInvestor && activeStage === 'advanced' && <InvestorReminderSettings/>}
+        {canSeeSignature && activeStage !== 'advanced' && <Button variant="outline" className="mt-4" onClick={()=>setSection('signature')}>Document signature</Button>}
+          {canSeeInvestor && activeStage === 'advanced' && <InvestorReminderSettings/>}
         <Dialog open={!!section} onOpenChange={open => !open && setSection(null)}>
           <DialogContent className="max-w-2xl max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Profile details</DialogTitle></DialogHeader>
             {section === 'contact' && <ContactInfoSection profile={profile} onEditField={openEditDialog}/>}
@@ -251,7 +255,7 @@ const Profile = () => {
             {section === 'cv' && <ProfileCV profile={profile} onUpdate={fetchProfileData}/>}
             {section === 'professional' && <ProfessionalInfoSection profile={profile} onEditField={openEditDialog} onUpdate={fetchProfileData}/>}
             {section === 'investor' && <InvestorInfoSection profile={profile} onEditField={openEditDialog}/>}
-            {section === 'signature' && canSeeInvestor && <InvestorSignatureSection/>}
+            {section === 'signature' && (canSeeInvestor || canSaveSignature) && <InvestorSignatureSection/>}
             {section === 'business' && <BusinessInfoSection profile={profile} onEditField={openEditDialog}/>}
             {section === 'board' && boardData && <BoardMemberCard boardData={boardData}/>}
             {section === 'settings' && <SystemSettingsCard/>}

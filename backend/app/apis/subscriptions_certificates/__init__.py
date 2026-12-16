@@ -149,7 +149,7 @@ async def certificates_issue_certificate(
                 ),
                 recipient_id=subscription['user_id'],
                 created_by=user.sub,
-                priority='high'
+                priority='high',communication_scope='investor'
             )
             print(f"📧 Certificate email queued for {subscription['email']}")
         except Exception as e:
@@ -452,7 +452,7 @@ async def certificates_resend_email(cert_id: int, user: AuthorizedUser):
             ),
             recipient_id=None,
             created_by=user.sub,
-            priority='normal'
+            priority='normal',communication_scope='investor'
         )
         
         print(f"📧 Certificate email queued for {cert['email']}")
@@ -664,7 +664,7 @@ async def certificates_resend_qr(cert_number: str, user: AuthorizedUser):
             ),
             recipient_id=None,
             created_by=user.sub,
-            priority='high'
+            priority='high',communication_scope='investor'
         )
         
         print(f"📧 QR code email queued for {cert_data['email']}")
