@@ -18,7 +18,13 @@ MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations" / "investment"
 def steps() -> list[str]:
     statements = []
     for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
-        statements.extend(part.strip() for part in path.read_text(encoding="utf-8").split("-- migrate:step")[1:] if part.strip())
+        source = path.read_text(encoding="utf-8")
+        parts = source.split("-- migrate:step")
+        # Older additive migrations predate the step marker. They still need
+        # to be applied in full; silently dropping them leaves the deployed
+        # API without tables that later migrations and routes depend on.
+        chunks = parts[1:] if len(parts) > 1 else parts
+        statements.extend(part.strip() for part in chunks if part.strip())
     return statements
 
 
