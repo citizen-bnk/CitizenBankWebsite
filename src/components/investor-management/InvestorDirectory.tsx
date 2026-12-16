@@ -11,6 +11,7 @@ type Profile = {
   investment_purpose: string | null; relationship: string;
   version: number; account_version: number | null; account_status: string | null;
   activation_status: string; contact_status: string; entity_type: string;
+  identity_review?: boolean;
   communications_suspended_at?: string|null; communications_suspension_reason?:string|null;
 };
 
@@ -195,6 +196,7 @@ export function InvestorDirectory({ request, accountUrl, emailLogUrl, initialTab
             <span>{profile.email || 'Email not recorded'}{profile.phone ? ' · ' + profile.phone : ''}</span>
             <span>{profile.entity_type === 'organisation' ? 'Organisation' : accountLabels[profile.activation_status] || profile.activation_status}
               {' · '}{contactLabels[profile.contact_status] || profile.contact_status}
+              {profile.identity_review && ' · Identity review required'}
               {profile.account_status === 'suspended' ? ' · Account suspended' : ''}</span>
             {profile.communications_suspended_at&&<span className="investor-communication-suspended">Investor communications suspended</span>}
           </div>

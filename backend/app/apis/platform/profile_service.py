@@ -7,6 +7,7 @@ import json
 import os
 import re
 import time
+from datetime import date
 
 from fastapi import HTTPException, Request
 
@@ -18,6 +19,9 @@ FIELDS = {
     "full_name": 150, "phone": 30, "country": 100, "street_address": 300,
     "city": 100, "employer": 100, "occupation": 100, "bio": 2000,
     "source_of_funds": 300, "investor_type": 100, "investment_purpose": 300,
+    "identity_type": 30, "id_country_of_issue": 100, "id_number": 100,
+    "nationality": 100, "date_of_birth": 10, "state_province": 100,
+    "postal_code": 30, "linkedin_profile": 300,
 }
 
 
@@ -78,6 +82,8 @@ async def profile_service(request: Request, by_subject: bool = False) -> dict:
                     for key, value in update.items()
                 ):
                     raise ValueError()
+                if 'date_of_birth' in update:
+                    update['date_of_birth'] = date.fromisoformat(update['date_of_birth']) if update['date_of_birth'] else None
             except (ValueError, TypeError, KeyError):
                 raise HTTPException(422, "Invalid profile update") from None
             async with conn.transaction():
@@ -96,7 +102,8 @@ async def profile_service(request: Request, by_subject: bool = False) -> dict:
         profile = await conn.fetchrow(
             """SELECT full_name, phone, country, street_address, city, employer,
                       occupation, bio, source_of_funds, investor_type,
-                      investment_purpose, version FROM user_profiles WHERE user_id=$1""", subject,
+                      investment_purpose, identity_type,id_country_of_issue,id_number,nationality,date_of_birth,
+                      state_province,postal_code,linkedin_profile,version FROM user_profiles WHERE user_id=$1""", subject,
         )
         roles = await conn.fetch(
             """SELECT r.role_name FROM user_roles ur JOIN roles r ON r.id=ur.role_id

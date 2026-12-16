@@ -204,7 +204,9 @@ async def investor_directory(conn, can_manage_sensitive=False):
         coalesce(u.phone,i.contact_phone) AS phone, u.country, u.version AS account_version,
         coalesce(u.investment_purpose,i.investment_purpose) AS investment_purpose,
         i.version,i.contact_status,i.activation_status,i.entity_type,i.relationship,
-        u.status AS account_status,i.communications_suspended_at,i.communications_suspension_reason
+        u.status AS account_status,i.communications_suspended_at,i.communications_suspension_reason,
+        EXISTS(SELECT 1 FROM platform.migration_review r WHERE r.kind='investor_profile_identity'
+          AND r.subject_key=i.person_id::text AND r.status='open') AS identity_review
         FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
         LEFT JOIN user_profiles u ON u.user_id=i.provider_subject
         WHERE NOT EXISTS(SELECT 1 FROM invitations qa WHERE qa.accepted_by=i.provider_subject

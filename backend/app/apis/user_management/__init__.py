@@ -506,7 +506,7 @@ async def update_user_profile(request: UserProfileUpdate, user: AuthorizedUser) 
         # Build update dictionary (exclude version field)
         update_data = {}
         
-        for field in ['full_name', 'phone', 'account_type', 'street_address', 'city', 
+        for field in ['full_name', 'phone', 'account_type', 'identity_type', 'id_country_of_issue', 'id_number', 'street_address', 'city',
                       'state_province', 'postal_code', 'country', 'date_of_birth', 'nationality',
                       'gender', 'occupation', 'employer', 'linkedin_profile', 
                       'profile_picture_selfie_url', 'profile_picture_half_body_url', 'cv_document_url',

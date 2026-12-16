@@ -276,6 +276,12 @@ async def create_subscription_on_behalf(
         )
         
         from app.libs.investor_references import allocate_reference
+        if existing_user_id and await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM user_profiles u
+            JOIN platform.identity_mapping m ON m.subject=u.user_id AND m.provider='stack_auth' AND m.status='verified'
+            WHERE u.user_id=$1 AND u.email_verified=true)''', existing_user_id):
+            from app.libs.unified_profiles import link_subscription_profile
+            await link_subscription_profile(conn, subscription_id, existing_user_id, full_name=body.full_name,
+                                            phone=body.phone, id_number=body.id_number)
         document_reference = await allocate_reference(conn,subscription_id)
         print(f"✅ Created subscription {subscription_id} (ID: {subscription['id']})")
         

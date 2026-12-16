@@ -229,6 +229,10 @@ async def core_create_subscription(request: SubscriptionRequest, user: Authorize
             request.payment_method, request.installment_plan, 'pending',
             purchase_currency, purchase_exchange_rate, amount_in_purchase_currency,
             effective_share_price, promotion['id'] if promotion else None, request.idempotency_key, fingerprint, user.sub)
+
+        from app.libs.unified_profiles import link_subscription_profile
+        await link_subscription_profile(conn, subscription_id, user.sub, full_name=request.full_name,
+                                        phone=request.phone, id_number=request.id_number)
         
         from app.libs.investor_references import allocate_reference
         document_reference = await allocate_reference(conn,subscription_id)
