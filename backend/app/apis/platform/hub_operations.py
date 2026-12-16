@@ -87,7 +87,7 @@ async def investor_update(data, actor):
                 if revised:
                     await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", 'investor-contact:'+revised)
                     duplicate = await conn.fetchval("""SELECT EXISTS(
-                        SELECT 1 FROM investor_profiles WHERE lower(contact_email)=$1 AND person_id<>$2
+                        SELECT 1 FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id WHERE p.status='active' AND i.activation_status<>'excluded' AND lower(i.contact_email)=$1 AND i.person_id<>$2
                         UNION ALL SELECT 1 FROM user_profiles WHERE lower(email)=$1)""",revised,imported['person_id'])
                     if duplicate:
                         raise HTTPException(409, 'This email is already on another account or investor record.')

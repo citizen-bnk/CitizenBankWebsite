@@ -93,7 +93,7 @@ async def grant_invited_role(conn,row,subject,name,position):
         # Acceptance proves control of this invitation's email; bind only its named
         # investor, never every family member sharing that contact address.
         imported=await conn.fetch("""SELECT i.person_id,i.provider_subject FROM investor_profiles i JOIN platform.person p ON p.id=i.person_id
-            WHERE i.entity_type='person' AND lower(trim(i.contact_email))=lower(trim($1))
+            WHERE p.status='active' AND i.activation_status<>'excluded' AND i.entity_type='person' AND lower(trim(i.contact_email))=lower(trim($1))
               AND (i.provider_subject=$2 OR lower(trim(p.display_name))=lower(trim($3))) FOR UPDATE OF i""",row['email'],subject,row['full_name'] or name)
         if len(imported)==1:
             person=imported[0]
