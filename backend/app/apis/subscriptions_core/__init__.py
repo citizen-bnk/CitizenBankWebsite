@@ -243,6 +243,10 @@ async def core_create_subscription(request: SubscriptionRequest, user: Authorize
             subject=f'Subscription confirmation - {subscription_id}',body_html=email_html,
             recipient_id=user.sub,created_by=user.sub,priority='high',conn=conn,
             dedupe_key=f'subscription:{subscription_id}:created',communication_scope='investor')
+        from app.libs.subscription_admin_notifications import notify_subscription_super_admins
+        await notify_subscription_super_admins(conn, subscription_id=subscription_id,
+            investor_name=request.full_name, share_class=offer_class['class_name'],
+            num_shares=request.num_shares, total_amount=total_amount_lsl)
 
         # Optional reminders use a savepoint so missing optional infrastructure
         # cannot poison the financial transaction.

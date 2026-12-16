@@ -295,6 +295,10 @@ async def create_subscription_on_behalf(
             subscription_id=subscription_id,share_class=body.share_class,num_shares=body.num_shares,
             total_amount=total_amount,is_new_user=invitation_created,created_by_admin_id=user.sub,
             tracking_token=tracking_token)
+        from app.libs.subscription_admin_notifications import notify_subscription_super_admins
+        await notify_subscription_super_admins(conn, subscription_id=subscription_id,
+            investor_name=body.full_name, share_class=body.share_class,
+            num_shares=body.num_shares, total_amount=total_amount)
         await transaction.commit()
         committed=True
         notification_queued=True

@@ -123,6 +123,14 @@ async def record_confirmed_payment(payment: PaymentRecord, user: AuthorizedUser,
                 WHERE subscription_id = $4
             """, float(new_total_paid), new_status, payment_status, payment.subscription_id)
 
+            if new_status == 'completed':
+                from app.libs.subscription_admin_notifications import notify_subscription_super_admins
+                await notify_subscription_super_admins(conn, subscription_id=payment.subscription_id,
+                    investor_name=subscription['full_name'], share_class=subscription['share_class'],
+                    num_shares=subscription['num_shares'], total_amount=total_amount,
+                    currency='ZAR' if subscription['share_class'] == 'Class B' else (subscription['purchase_currency'] or 'LSL'),
+                    event='paid')
+
             await conn.execute("""
                 INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes, created_by)
                 VALUES ($1, $2, $3, $4, $5, $6)
