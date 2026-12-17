@@ -8,6 +8,7 @@ import { StackProvider} from "@stackframe/react";
 import { stackClientApp } from "./app/auth/stack";
 import ServiceNotice from "components/ServiceNotice";
 import DemoBanner from "components/DemoBanner";
+import {SignedInAccountGate} from './components/AccountDormancy';
 
 
 export const AppWrapper = () => {
@@ -16,7 +17,7 @@ export const AppWrapper = () => {
       <StackProvider app={stackClientApp}>
       <ThemeProvider defaultTheme={DEFAULT_THEME}>
         <ServiceNotice statusUrl="/api/health/ready" websiteUrl="/"/>
-        <RouterProvider router={router} />
+        <SignedInAccountGate><RouterProvider router={router} /></SignedInAccountGate>
         <Head />
         <DemoBanner />
       </ThemeProvider>

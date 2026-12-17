@@ -39,14 +39,17 @@ async def _communications_email_queue():
     from app.libs.email_queue import process_email_queue
     # Reconcile signing packs and queue new unpaid reminders before delivering mail.
     # A failed optional integration must not stop the rest of the outbox.
-    for name in ('signing', 'reminders'):
+    for name in ('signing', 'reminders', 'arrangements'):
         try:
             if name=='signing':
                 from app.libs.investor_signing_filing import process_signing_packs
                 await process_signing_packs()
-            else:
+            elif name=='reminders':
                 from app.libs.investor_payment_reminders import process_unpaid_reminders
                 await process_unpaid_reminders()
+            else:
+                from app.libs.payment_arrangements import process_arrangement_reminders
+                await process_arrangement_reminders()
         except Exception as exc:
             print('Investment communication job unavailable:',name,type(exc).__name__)
     # Retry committed Core events before processing the shared email outbox.

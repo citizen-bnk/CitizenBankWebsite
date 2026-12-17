@@ -45,6 +45,7 @@ CONFIRMED = """EXISTS(SELECT 1 FROM email_queue q
       AND q.status='sent' AND lower(trim(q.recipient_email))=lower(trim(s.email)))"""
 
 ELIGIBLE = f"""(s.created_at >= now()-interval '90 days' OR {INVITED} OR {CONFIRMED})
+    AND NOT EXISTS(SELECT 1 FROM investment_payment_arrangements a WHERE a.subscription_id=s.subscription_id AND a.status<>'cancelled')
     AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
     AND s.status NOT IN ('cancelled','completed','rejected','withdrawn')
     AND coalesce(s.payment_status,'') IN ('unpaid','partial','pending','pending_payment')

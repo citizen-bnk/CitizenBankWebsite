@@ -61,6 +61,10 @@ async def get_authorized_user(
         if user is not None:
             await enforce_account_status(user.sub)
             if isinstance(request, Request):
+                if request.url.path != '/api/platform/account-dormancy':
+                    await enforce_account_dormancy(user.sub)
+                if investment_path(request.url.path):
+                    await enforce_investment_access(user.sub)
                 user = await hydrate_stack_identity(user, request)
                 from app.libs.investor_accounts import activate_imported_investor
                 await activate_imported_investor(user)
@@ -82,6 +86,37 @@ async def get_authorized_user(
 
 
 AuthorizedUser = Annotated[User, Depends(get_authorized_user)]
+
+
+async def enforce_account_dormancy(subject: str) -> None:
+    from app.libs.account_dormancy import status as dormancy_status
+    try:
+        state=await dormancy_status(subject)
+    except Exception:
+        raise HTTPException(503, 'Account access could not be checked. Retry.') from None
+    if state['restricted']:
+        raise HTTPException(423, {'code':'ACCOUNT_DORMANT','message':'Your account is dormant. Request reactivation to continue.',
+            'recovery_url':'https://citizenbank.co.ls/account-dormancy'})
+
+
+def investment_path(path: str) -> bool:
+    # Administrative and recovery endpoints remain available to authorised actors.
+    prefixes=('/api/subscriptions/core/', '/api/portfolio/', '/api/platform/investor-safe-documents',
+              '/api/platform/signing-packs', '/api/platform/my-beneficiaries')
+    return any(path.startswith(prefix) for prefix in prefixes)
+
+
+async def enforce_investment_access(subject: str) -> None:
+    from app.libs.database import db_connection
+    from app.libs.payment_arrangements import dormant
+    try:
+        async with db_connection() as conn:
+            blocked=await dormant(conn,subject)
+    except Exception:
+        raise HTTPException(503, 'Investment access could not be checked. Retry.') from None
+    if blocked:
+        raise HTTPException(403, {'code':'INVESTMENT_DORMANT',
+            'message':'Your investment access is dormant. You can request reactivation.'})
 
 
 @functools.cache

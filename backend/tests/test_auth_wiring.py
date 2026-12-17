@@ -45,6 +45,7 @@ def client(monkeypatch):
     async def activate(user):
         return None
     monkeypatch.setattr(mw, "enforce_account_status", account_active)
+    monkeypatch.setattr(mw, "enforce_account_dormancy", account_active)
     monkeypatch.setattr(mw, "hydrate_stack_identity", identity)
     import app.libs.investor_accounts as investor_accounts
     monkeypatch.setattr(investor_accounts, "activate_imported_investor", activate)

@@ -1,6 +1,7 @@
 import { checkedResponse } from '@/utils/formSubmission';
 import {InvestorSafeDocuments} from '@/components/InvestorSafeDocuments';
 import {InvestorBeneficiaries} from '@/components/InvestorBeneficiaries';
+import {InvestmentArrangements} from '@/components/InvestmentArrangements';
 
 
 
@@ -734,6 +735,7 @@ export default function MySubscriptions() {
           </div>
         </div>
 
+        <InvestmentArrangements />
         <InvestorSafeDocuments />
 
         {roles.includes('shareholder')&&<InvestorBeneficiaries/>}

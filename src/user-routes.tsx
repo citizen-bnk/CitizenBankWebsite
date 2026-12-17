@@ -1,4 +1,5 @@
 import DocumentSigning from './pages/DocumentSigning';
+import {Link} from 'react-router-dom';
 import BackOfficeWorkspace from './pages/BackOfficeWorkspace';
 import InvestorManagement from './pages/InvestorManagement';
 import InvestorInvitations from './pages/InvestorInvitations';
@@ -227,6 +228,7 @@ const originalRoutes: RouteObject[] = [
 	{ path: "/meetingdetails", element: <UserGuard><MeetingDetails /></UserGuard> },
 	{ path: "/my-agreements", element: <UserGuard><InvestorAccessGate><MyAgreements /></InvestorAccessGate></UserGuard> },
 	{ path: "/myagreements", element: <UserGuard><InvestorAccessGate><MyAgreements /></InvestorAccessGate></UserGuard> },
+	{ path: "/account-dormancy", element: <UserGuard><main className="p-6"><p>Your account is active.</p><Link className="underline" to="/">Return to website</Link></main></UserGuard> },
 	{ path: "/my-subscriptions", element: <UserGuard><InvestorAccessGate><MySubscriptions /></InvestorAccessGate></UserGuard> },
 	{ path: "/mysubscriptions", element: <UserGuard><InvestorAccessGate><MySubscriptions /></InvestorAccessGate></UserGuard> },
 	{ path: "/no-roles", element: <NoRoles /> },

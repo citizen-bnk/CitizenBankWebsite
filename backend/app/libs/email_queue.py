@@ -77,6 +77,26 @@ async def process_email_queue(batch_size:int=10)->Dict:
                     if not reminder or not await still_eligible(conn,*reminder):
                         await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_NO_LONGER_DUE',updated_at=now() WHERE id=$1",email['id'])
                         continue
+                if key.startswith('arrangement-reminder:'):
+                    from app.libs.payment_arrangements import reminder_eligible
+                    try:
+                        _,case_id,sequence,number=key.split(':')
+                        eligible=await reminder_eligible(conn,case_id,int(sequence),int(number))
+                    except (ValueError,TypeError):
+                        eligible=None
+                    if not eligible:
+                        await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_NO_LONGER_DUE',updated_at=now() WHERE id=$1",email['id'])
+                        continue
+                if key.startswith('withdrawal-notice:') or key.startswith('withdrawal-agreement:'):
+                    parts=key.split(':')
+                    expected=('notice_queued','notice_served') if parts[0]=='withdrawal-notice' else ('agreement_pending',)
+                    valid=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investment_payment_arrangements
+                        WHERE id::text=$1 AND status=ANY($2::text[])
+                        AND ($3::text IS NULL OR planned_service_on::text=$3))''',
+                        parts[1] if len(parts)>1 else '',list(expected),parts[2] if len(parts)>2 else None)
+                    if not valid:
+                        await conn.execute("UPDATE email_queue SET status='cancelled',last_error='WITHDRAWAL_CASE_CHANGED',updated_at=now() WHERE id=$1",email['id'])
+                        continue
                 if email.get('communication_scope')=='investor':
                     suspended=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles i
                         LEFT JOIN user_profiles p ON p.user_id=i.provider_subject

@@ -70,6 +70,10 @@ async def profile_service(request: Request, by_subject: bool = False) -> dict:
             raise HTTPException(403, "Account access is restricted")
         person_id = str(person["id"])
         subject = person["subject"]
+        from app.libs.account_dormancy import active_restrictions
+        if await active_restrictions(conn,subject):
+            raise HTTPException(423, {'code':'ACCOUNT_DORMANT','message':'Account reactivation is required.',
+                'recovery_url':'https://citizenbank.co.ls/account-dormancy'})
         await ensure_basic_profile(conn, subject, person["primary_email"], person["display_name"])
         if request.method == "PATCH":
             try:

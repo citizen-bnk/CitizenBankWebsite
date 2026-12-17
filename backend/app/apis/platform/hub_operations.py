@@ -302,6 +302,12 @@ async def dispatch(request, website_user=None):
     except (ValueError, TypeError, KeyError):
         raise HTTPException(422, 'Invalid workspace request.') from None
     if website_user and operation not in ('identity.review','identity.merge','investment.directory', 'investment.update',
+                                           'investment.arrangements.list','investment.arrangements.policy',
+                                           'investment.arrangements.create','investment.arrangements.notice',
+                                           'investment.arrangements.service','investment.arrangements.agreement',
+                                           'investment.arrangements.finalize','investment.arrangements.cancel',
+                                           'investment.arrangements.preview','investment.arrangements.candidates',
+                                           'investment.arrangements.account-review',
                                            'investment.portfolio', 'investment.certificate', 'investment.request_documents',
                                            'investment.source_records', 'investment.reminders.list','investment.reminders.set',
                                            'investment.communications.suspend','investment.communications.restore',
@@ -318,6 +324,8 @@ async def dispatch(request, website_user=None):
             JOIN roles r ON r.id=u.role_id WHERE u.user_id=$1''', subject)}
         if operation.startswith('identity.') and 'super_admin' not in roles:
             raise HTTPException(403, 'Only a super administrator can reconcile identities.')
+        if operation.startswith('investment.arrangements.') and operation!='investment.arrangements.list' and 'super_admin' not in roles:
+            raise HTTPException(403, 'Only a Super Admin can change payment arrangements or withdrawal cases.')
         if not roles & {'super_admin', 'admin'} or (operation.startswith('board.') and 'super_admin' not in roles):
             raise HTTPException(403, 'Your role cannot perform this action.')
         # Only the authoritative assigned role can exempt an authenticated Super Admin.
@@ -408,6 +416,9 @@ async def dispatch(request, website_user=None):
             return {'candidates':[dict(row) for row in candidates]}
 
     try:
+        if operation.startswith('investment.arrangements.'):
+            from app.libs.payment_arrangements import admin_action
+            return await admin_action(operation.rsplit('.',1)[-1],data,actor)
         if operation == 'identity.merge':
             from app.libs.person_merge import merge_investor
             return await merge_investor(data,actor)

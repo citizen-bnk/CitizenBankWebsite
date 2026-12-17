@@ -23,6 +23,8 @@ async def reminder_list(person_id, can_restart=False):
             raise HTTPException(404, 'Investor profile unavailable.')
         rows = await conn.fetch('''SELECT s.subscription_id,s.total_amount,coalesce(s.amount_paid,0) AS amount_paid,
             s.status,s.payment_status,s.created_at,
+            EXISTS(SELECT 1 FROM investment_payment_arrangements a WHERE a.subscription_id=s.subscription_id
+              AND a.status<>'cancelled') AS arrangement_managed,
             (coalesce(s.payment_proof_verified,false) AND coalesce(s.amount_paid,0)<coalesce(s.total_amount,0)) AS payment_reconciliation_required,
             coalesce(r.sent_count,0) AS sent_count,coalesce(r.cycle,1) AS cycle,
             coalesce(r.enabled,false) AS enabled,r.last_sent_at,
@@ -61,6 +63,9 @@ async def set_reminder(data, actor, can_restart=False):
             subscription_id,person,profile['provider_subject'])
         if not subscription:
             raise HTTPException(404,'Subscription not found for this investor.')
+        if (enabled or restart) and await conn.fetchval('''SELECT 1 FROM investment_payment_arrangements
+            WHERE subscription_id=$1 AND status<>'cancelled' ''',subscription_id):
+            raise HTTPException(409,'Manage reminders through the payment arrangement for this subscription.')
         current=await conn.fetchrow('''SELECT * FROM subscription_payment_reminder_controls
             WHERE subscription_id=$1 FOR UPDATE''',subscription_id)
         if restart:

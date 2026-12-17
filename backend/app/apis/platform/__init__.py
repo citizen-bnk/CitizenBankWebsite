@@ -148,6 +148,38 @@ async def website_investor_administration(request: Request, user: AuthorizedUser
     return JSONResponse(jsonable_encoder(result), headers={'Cache-Control': 'private, no-store'})
 
 
+@router.get('/account-dormancy')
+async def account_dormancy_status(user: AuthorizedUser):
+    from app.libs.account_dormancy import status
+    from fastapi.responses import JSONResponse
+    from fastapi.encoders import jsonable_encoder
+    return JSONResponse(jsonable_encoder(await status(user.sub)),headers={'Cache-Control':'private, no-store'})
+
+
+@router.post('/account-dormancy')
+async def account_dormancy_request(body: dict,user: AuthorizedUser):
+    from app.libs.account_dormancy import request_reactivation
+    return await request_reactivation(user.sub,body)
+
+
+@router.get('/investment-arrangements')
+async def my_payment_arrangements(user: AuthorizedUser):
+    from app.libs.payment_arrangements import investor_cases
+    return await investor_cases(user.sub)
+
+
+@router.get('/investment-arrangements/{case_id}/documents/{kind}')
+async def my_arrangement_document(case_id: str, kind: str, user: AuthorizedUser):
+    from app.libs.payment_arrangements import read_document
+    return await read_document(user.sub,case_id,kind)
+
+
+@router.post('/investment-arrangements/sign')
+async def sign_payment_arrangement(body: dict, user: AuthorizedUser):
+    from app.libs.payment_arrangements import sign_agreement
+    return await sign_agreement(user.sub,body)
+
+
 @router.get('/my-beneficiaries')
 async def my_investor_beneficiaries(user: AuthorizedUser):
     from .investor_records import beneficiary_list
