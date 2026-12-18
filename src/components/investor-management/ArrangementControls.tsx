@@ -2,7 +2,7 @@ import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import {investorTransport} from '@/utils/investorAdministration';
 
 type Instalment={due_on:string;amount:string|number;state?:string};
-type Case={id:string;subscription_id:string;full_name:string;status:string;rectify_by:string|null;
+type Case={id:string;subscription_id:string;full_name:string;status:string;rectify_by:string|null;agreement_reference?:string;
  instalments:Instalment[];
  account_reviews:{id:string;full_name:string;request_reason:string}[];overdue_amount:string|number};
 type Candidate={beneficiary_id:string;user_id:string;full_name:string};
@@ -69,6 +69,7 @@ export function ArrangementControls({personId,subscriptions,request}:Props){
   {panel==='plans'&&<>{!relevant.length&&<p>No payment arrangement is linked to this investor.</p>}
    {relevant.map(c=><article key={c.id} className="space-y-2 rounded border p-3">
     <strong>{c.subscription_id} · {c.status.replaceAll('_',' ')}</strong>
+    {c.agreement_reference?.startsWith('Investor self-service')&&<p className="text-sm text-muted-foreground">Investor payment commitment · {c.agreement_reference}</p>}
     {c.instalments.map((i,n)=><p key={n}>{i.due_on} · {i.amount}{i.state?' · '+i.state:''}</p>)}
     {c.rectify_by&&<p>Rectify by {c.rectify_by}</p>}
     <div className="flex flex-wrap gap-2">

@@ -388,7 +388,9 @@ async def core_get_my_public_subscriptions(user: AuthorizedUser):
         if user_email:
             subscriptions = await conn.fetch("""
                 SELECT id, subscription_id, user_id, full_name, email, phone, id_number,
-                       num_shares, share_class, instrument_type, source_reference, total_amount, amount_paid, payment_method, payment_status,
+                       num_shares, share_class, instrument_type, source_reference,
+                       coalesce((SELECT r.reference FROM investor_subscription_references r WHERE r.subscription_id=share_subscriptions.subscription_id),certificate_number,source_reference) AS payment_reference,
+                       purchase_currency,total_amount, amount_paid, payment_method, payment_status,
                        installment_plan, status, certificate_number, certificate_issued_date,
                        certificate_url, payment_deadline, created_at, updated_at,
                        created_by_admin, admin_user_id
@@ -400,7 +402,9 @@ async def core_get_my_public_subscriptions(user: AuthorizedUser):
         else:
             subscriptions = await conn.fetch("""
                 SELECT id, subscription_id, user_id, full_name, email, phone, id_number,
-                       num_shares, share_class, instrument_type, source_reference, total_amount, amount_paid, payment_method, payment_status,
+                       num_shares, share_class, instrument_type, source_reference,
+                       coalesce((SELECT r.reference FROM investor_subscription_references r WHERE r.subscription_id=share_subscriptions.subscription_id),certificate_number,source_reference) AS payment_reference,
+                       purchase_currency,total_amount, amount_paid, payment_method, payment_status,
                        installment_plan, status, certificate_number, certificate_issued_date,
                        certificate_url, payment_deadline, created_at, updated_at,
                        created_by_admin, admin_user_id
@@ -439,7 +443,9 @@ async def core_get_my_public_subscriptions(user: AuthorizedUser):
                 "num_shares": s['num_shares'],
                 "instrument_type": s.get('instrument_type','ordinary'),
                 "source_reference": s.get('source_reference'),
+                "payment_reference": s.get('payment_reference') or s.get('certificate_number') or s['subscription_id'],
                 "share_class": s['share_class'] or "Class B",
+                "purchase_currency": s.get('purchase_currency') or ('ZAR' if (s['share_class'] or 'Class B')=='Class B' else 'LSL'),
                 "total_amount": str(s['total_amount']),
                 "amount_paid": str(s['amount_paid']),
                 "payment_method": s['payment_method'],

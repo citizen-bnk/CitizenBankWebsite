@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from html import escape
 from io import BytesIO
+from urllib.parse import quote
 
 from fastapi import HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
@@ -212,6 +213,63 @@ async def create_arrangement(data, actor):
             WHERE subscription_id=$1''',subscription)
         await audit(conn,actor,'created',key,{'subscription':subscription,'total':total})
     return {'id':str(key),'status':'active'}
+
+
+async def create_investor_arrangement(data, user):
+    """Record the subscriber's full-balance payment date for follow-up."""
+    actor=str(getattr(user,'sub',user))
+    subscription=str(data.get('subscription_id') or '').strip()
+    country=str(data.get('country') or '').upper()
+    due=parse_date(data.get('due_on'))
+    if not subscription or len(subscription)>100:
+        raise HTTPException(422,'Choose a valid subscription.')
+    if country not in {'ZA','LS'}:
+        raise HTTPException(422,'Choose South Africa or Lesotho as your payment destination.')
+    if due<=today() or due>today()+timedelta(days=365):
+        raise HTTPException(422,'Choose a payment date in the next 12 months.')
+
+    async with db_transaction() as conn:
+        profile=await conn.fetchrow('''SELECT email,email_verified,status FROM user_profiles
+            WHERE user_id=$1 FOR SHARE''',actor)
+        if not profile or profile['status']!='active' or not profile['email_verified'] or not profile['email']:
+            raise HTTPException(403,'Sign in with an active, verified Citizen account to save a payment date.')
+        row=await conn.fetchrow('''SELECT s.* FROM share_subscriptions s
+            WHERE s.subscription_id=$1 AND (s.user_id=$2 OR
+              (s.user_id IS NULL AND lower(trim(s.email))=lower(trim($3)))) FOR UPDATE''',
+            subscription,actor,profile['email'])
+        if not row or str(row['email']).strip().lower()!=str(profile['email']).strip().lower():
+            raise HTTPException(404,'This subscription is not linked to your verified account.')
+        if row['user_id'] is None:
+            await conn.execute('UPDATE share_subscriptions SET user_id=$1 WHERE subscription_id=$2',actor,subscription)
+        if row['status'] in {'cancelled','completed','withdrawn','rejected'}:
+            raise HTTPException(409,'This subscription is no longer open for payment.')
+        if row.get('payment_proof_path') or row.get('payment_proof_verified'):
+            raise HTTPException(409,'Payment proof is already under review. The team will update your balance after review.')
+        suspended=await conn.fetchval('''SELECT EXISTS(SELECT 1 FROM investor_profiles
+            WHERE provider_subject=$1 AND communications_suspended_at IS NOT NULL)''',actor)
+        if suspended:
+            raise HTTPException(403,'Investor communications are suspended. Contact Citizen support for help.')
+        balance=Decimal(str(row['total_amount']))-Decimal(str(row['amount_paid'] or 0))
+        if balance<=0:
+            raise HTTPException(409,'There is no outstanding amount to arrange.')
+        if await conn.fetchval("SELECT 1 FROM investment_payment_arrangements WHERE subscription_id=$1 AND status<>'cancelled'",subscription):
+            raise HTTPException(409,'A payment date is already saved for this subscription. Contact support to change it.')
+
+        terms=f"Investor self-service payment commitment; destination country: {country}; payment date: {due.isoformat()}."
+        arrangement=await conn.fetchval('''INSERT INTO investment_payment_arrangements
+            (subscription_id,investor_user_id,agreement_reference,subscription_total,status,agreed_at,
+             agreed_total,created_by)
+            VALUES($1,$2,$3,$4,'active',$5,$6,$2) RETURNING id''',
+            subscription,actor,terms,row['total_amount'],today(),balance)
+        await conn.execute('''INSERT INTO investment_arrangement_instalments(arrangement_id,sequence,due_on,amount)
+            VALUES($1,1,$2,$3)''',arrangement,due,balance)
+        await conn.execute('''UPDATE subscription_payment_reminder_controls SET enabled=false,updated_at=now()
+            WHERE subscription_id=$1''',subscription)
+        await audit(conn,actor,'investor_created',arrangement,{'subscription':subscription,'due_on':due,
+            'amount':balance,'country':country})
+    return {'saved':True,'status':'active','due_on':due.isoformat(),'amount':str(balance),
+        'currency':row['purchase_currency'] or ('ZAR' if row['share_class']=='Class B' else 'LSL'),
+        'message':'Your payment date is saved. We will remind you the day before, on the date, and follow up if payment remains outstanding.'}
 
 
 def overdue(schedule, balance, agreed_total, as_of):
@@ -528,7 +586,7 @@ async def admin_list():
     safe_rows=[]
     for row in rows:
         item={k:row[k] for k in ('id','subscription_id','full_name','status','served_on','rectify_by',
-             'total_amount','amount_paid','resolution_reference')}
+             'total_amount','amount_paid','resolution_reference','agreement_reference','created_by')}
         item['instalments']=schedule_progress([s for s in schedules if s['arrangement_id']==row['id']],
             Decimal(row['total_amount'])-Decimal(row['amount_paid'] or 0),row['agreed_total'],today())
         item['overdue_amount']=sum(i['remaining'] for i in item['instalments'] if i['state']=='overdue')
@@ -561,7 +619,9 @@ async def admin_action(operation,data,actor):
 
 async def reminder_eligible(conn, arrangement_id, sequence, number):
     row=await conn.fetchrow('''SELECT a.*,s.total_amount,s.amount_paid,s.status AS subscription_status,
-        s.payment_proof_path,s.payment_proof_verified,s.email,s.full_name,s.purchase_currency,p.email AS account_email,
+        s.payment_proof_path,s.payment_proof_verified,s.email,s.full_name,s.purchase_currency,s.share_class,
+        coalesce((SELECT r.reference FROM investor_subscription_references r WHERE r.subscription_id=s.subscription_id),
+            s.certificate_number,s.source_reference,s.subscription_id) AS payment_reference,p.email AS account_email,
         p.email_verified,p.status AS account_status,i.communications_suspended_at
         FROM investment_payment_arrangements a JOIN share_subscriptions s USING(subscription_id)
         JOIN user_profiles p ON p.user_id=a.investor_user_id
@@ -583,14 +643,16 @@ async def reminder_eligible(conn, arrangement_id, sequence, number):
         paid=max(Decimal(0),paid-Decimal(item['amount']))
         if item['sequence']!=sequence:
             continue
-        if remaining<=0 or number not in (1,2):
+        if remaining<=0 or number not in (1,2,3):
             return None
         key=f'arrangement-reminder:{arrangement_id}:{sequence}:1'
-        if number==1 and today()<item['due_on']-timedelta(days=3):
+        if number==1 and today()!=item['due_on']-timedelta(days=1):
+            return None
+        if number==3 and today()!=item['due_on']:
             return None
         if number==2:
             sent=await conn.fetchval("SELECT sent_at FROM email_queue WHERE dedupe_key=$1 AND status='sent'",key)
-            if not sent or sent.astimezone(LOCAL).date()+timedelta(days=7)>today() or today()<=item['due_on']:
+            if not sent or today()<item['due_on']+timedelta(days=7):
                 return None
         return row,item,remaining
     return None
@@ -604,7 +666,9 @@ async def process_arrangement_reminders():
             WHERE a.status='active' AND i.due_on<=$1 ORDER BY i.due_on LIMIT 500''',today()+timedelta(days=3))
         for entry in rows:
             async with conn.transaction():
-                for number in (1,2):
+                # One notice the day before, one on the agreed date, then the
+                # existing seven-day overdue follow-up if the balance remains.
+                for number in (1,3,2):
                     key=f"arrangement-reminder:{entry['id']}:{entry['sequence']}:{number}"
                     if await conn.fetchval('SELECT 1 FROM email_queue WHERE dedupe_key=$1',key):
                         continue
@@ -612,14 +676,24 @@ async def process_arrangement_reminders():
                     if not eligible:
                         continue
                     row,instalment,remaining=eligible
-                    currency=row['purchase_currency'] or 'LSL'
-                    html=render_email('Payment arrangement reminder',
-                        f'<p>Hello {escape(row["full_name"])},</p><p>Your agreed instalment of '
-                        f'{escape(str(currency))} {remaining:,.2f} is due on {instalment["due_on"]} for subscription '
-                        f'{escape(row["subscription_id"])}. If you have already paid, please upload proof so we can match it.</p>'
-                        f'<p>{button("Review payment arrangement",get_frontend_path("/my-subscriptions"))}</p>'
+                    currency=row['purchase_currency'] or ('ZAR' if row['share_class']=='Class B' else 'LSL')
+                    if number==1:
+                        title='Reminder: your arranged share payment is tomorrow'
+                        opening='The payment date you saved is tomorrow'
+                    elif number==3:
+                        title='Your arranged share payment is due today'
+                        opening='The payment date you saved is today'
+                    else:
+                        title='Follow-up on your arranged share payment'
+                        opening='The payment date you saved has passed'
+                    html=render_email(title,
+                        f'<p>Hello {escape(row["full_name"])},</p><p>{opening}. It covers an instalment of '
+                        f'{escape(str(currency))} {remaining:,.2f}, due on {instalment["due_on"]} for subscription '
+                        f'{escape(row["subscription_id"])}. Use CB reference {escape(row["payment_reference"] or row["subscription_id"])}. '
+                        'If you have already paid, please upload proof so we can match it.</p>'
+                        f'<p>{button("View payment options",get_frontend_path("/my-subscriptions?subscription="+quote(row["subscription_id"],safe="")+"&action=pay"))}</p>'
                         '<p>Contact admin@citizenbank.co.ls if you need help or wish to discuss the arrangement.</p>')
-                    await enqueue_email(row['email'],row['full_name'],subject='Payment arrangement reminder',
+                    await enqueue_email(row['email'],row['full_name'],subject=title,
                         body_html=html,recipient_id=row['investor_user_id'],created_by='investment_arrangements',
                         conn=conn,dedupe_key=key,communication_scope='investor')
                     queued+=1

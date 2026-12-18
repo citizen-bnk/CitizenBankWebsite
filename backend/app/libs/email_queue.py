@@ -69,6 +69,15 @@ async def process_email_queue(batch_size:int=10)->Dict:
                     await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_REQUIRES_ADMIN_OPT_IN',updated_at=now() WHERE id=$1",email['id'])
                     continue
                 reminder = None
+                daily_reminder = None
+                if key.startswith('share-payment-reminder-daily:'):
+                    from app.libs.investor_payment_reminders import still_eligible_daily, DAILY_PREFIX
+                    parts=key[len(DAILY_PREFIX):].rsplit(':',1)
+                    try: daily_reminder=(parts[0],int(parts[1]))
+                    except (ValueError,IndexError): daily_reminder=None
+                    if not daily_reminder or not await still_eligible_daily(conn,*daily_reminder):
+                        await conn.execute("UPDATE email_queue SET status='cancelled',last_error='REMINDER_NO_LONGER_DUE',updated_at=now() WHERE id=$1",email['id'])
+                        continue
                 if key.startswith('share-payment-reminder:'):
                     from app.libs.investor_payment_reminders import still_eligible, PREFIX
                     parts=key[len(PREFIX):].rsplit(':',2)

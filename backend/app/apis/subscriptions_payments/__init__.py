@@ -1,5 +1,5 @@
 """Payment processing endpoints - record payments, verify, upload proof, send reminders."""
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, HTTPException, UploadFile, File, Body
 from decimal import Decimal
 from datetime import datetime, timezone, timedelta
 import uuid
@@ -16,6 +16,13 @@ from app import runtime
 import json
 
 router = APIRouter(prefix="/subscriptions/payments")
+
+
+@router.post('/arrange-payment')
+async def investor_arrange_payment(user: AuthorizedUser, body: dict = Body(...)):
+    """Save an investor's selected full-balance payment date for reminders."""
+    from app.libs.payment_arrangements import create_investor_arrangement
+    return await create_investor_arrangement(body,user)
 
 
 PAYMENT_RECORDING_ROLES = ["super_admin", "back_office"]

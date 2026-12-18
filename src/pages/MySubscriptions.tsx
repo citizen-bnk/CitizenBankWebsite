@@ -32,8 +32,8 @@ import {InvestmentArrangements} from '@/components/InvestmentArrangements';
 
 
 
-import { useEffect, useState } from 'react';
-import { useUserGuardContext } from 'app/auth';
+import { useEffect, useRef, useState } from 'react';
+import { useUserGuardContext, auth } from 'app/auth';
 import brain from 'brain';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -48,7 +48,7 @@ import { Label } from '@/components/ui/label';
 import { Header } from "components/Header";
 import { Footer } from "components/Footer";
 import { useUserRoles } from 'utils/useUserRoles';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Textarea } from '@/components/ui/textarea';
 import { CountdownTimer } from 'components/CountdownTimer';
 import { DebitOrderDialog } from 'components/DebitOrderDialog';
@@ -77,6 +77,9 @@ interface Subscription {
   certificate_url: string | null;
   payment_deadline: string | null;
   created_at: string;
+  source_reference?: string | null;
+  payment_reference?: string | null;
+  purchase_currency?: string | null;
 }
 
 interface SubscriptionDetails {
@@ -109,6 +112,8 @@ interface CertificateRequest {
 export default function MySubscriptions() {
   const { user } = useUserGuardContext();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const deepLinkHandled = useRef<string | null>(null);
   const { roles, loading: rolesLoading, isSuperAdmin, hasAnyRole } = useUserRoles();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +146,12 @@ export default function MySubscriptions() {
   const [paymentSubscriptionId, setPaymentSubscriptionId] = useState<string | null>(null);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [bankAccount, setBankAccount] = useState<any>(null);
+  const [paymentCountry, setPaymentCountry] = useState<'ZA' | 'LS' | null>(null);
+  const [bankAccountError, setBankAccountError] = useState('');
+  const [loadingBankAccount, setLoadingBankAccount] = useState(false);
+  const [arrangementMode, setArrangementMode] = useState(false);
+  const [arrangementDueOn, setArrangementDueOn] = useState('');
+  const [arrangementSaving, setArrangementSaving] = useState(false);
   const [availableCryptos, setAvailableCryptos] = useState<any[]>([]);
   const [loadingPaymentMethods, setLoadingPaymentMethods] = useState(false);
   const [certificateRequests, setCertificateRequests] = useState<CertificateRequest[]>([]);
@@ -167,7 +178,11 @@ export default function MySubscriptions() {
       const response = await brain.core_get_my_public_subscriptions();
       const data = await response.json();
       setSummary(data.summary);
-      setSubscriptions(data.subscriptions);
+      setSubscriptions((data.subscriptions || []).map((subscription: Subscription) => ({
+        ...subscription,
+        amount_remaining: Math.max(0, Number(subscription.total_amount || 0) - Number(subscription.amount_paid || 0)),
+        purchase_currency: subscription.purchase_currency || (subscription.share_class === 'Class B' ? 'ZAR' : 'LSL'),
+      })));
     } catch (error) {
       console.error('Error loading subscriptions:', error);
       setError('Unable to load subscriptions. Please try again.');
@@ -540,21 +555,32 @@ export default function MySubscriptions() {
     setPaymentAmount(amount);
     setPaymentSubscriptionId(subscriptionId);
     setSelectedPaymentMethod(null);
+    setPaymentCountry(null);
+    setBankAccount(null);
+    setBankAccountError('');
+    setArrangementMode(false);
+    setArrangementDueOn('');
     setPaymentDialogOpen(true);
     setDetailsOpen(false); // Close details dialog
     loadPaymentMethods(); // Load banking and crypto details
   };
 
+  const requestedPaymentId = searchParams.get('subscription');
+  const requestedPaymentAction = searchParams.get('action');
+  useEffect(() => {
+    if (loading || requestedPaymentAction !== 'pay' || !requestedPaymentId || deepLinkHandled.current === requestedPaymentId) return;
+    const target = subscriptions.find((item) => item.subscription_id === requestedPaymentId);
+    if (!target) return;
+    deepLinkHandled.current = requestedPaymentId;
+    if (target.amount_remaining > 0) {
+      openPaymentDialog(target.amount_remaining, target.subscription_id);
+      setSelectedPaymentMethod('eft');
+    }
+  }, [loading, requestedPaymentAction, requestedPaymentId, subscriptions]);
+
   const loadPaymentMethods = async () => {
     try {
       setLoadingPaymentMethods(true);
-      
-      // Load default bank account for LSL currency
-      const bankResponse = await brain.get_default_bank_account({ currency: 'LSL' });
-      if (bankResponse.ok) {
-        const bankData = await bankResponse.json();
-        setBankAccount(bankData);
-      }
       
       // Load available crypto wallets
       const cryptoResponse = await brain.get_available_wallets();
@@ -566,6 +592,57 @@ export default function MySubscriptions() {
       console.error('Failed to load payment methods:', error);
     } finally {
       setLoadingPaymentMethods(false);
+    }
+  };
+
+  const selectPaymentCountry = async (country: 'ZA' | 'LS') => {
+    setPaymentCountry(null);
+    setBankAccount(null);
+    setBankAccountError('');
+    setLoadingBankAccount(true);
+    try {
+      const response = await brain.get_default_bank_account({ currency: country === 'ZA' ? 'ZAR' : 'LSL' });
+      if (!response.ok) throw new Error('No receiving account is configured for this country. Please contact support.');
+      setBankAccount(await response.json());
+      setPaymentCountry(country);
+    } catch (error) {
+      setBankAccountError(error instanceof Error ? error.message : 'Bank details could not be loaded. Please retry.');
+    } finally {
+      setLoadingBankAccount(false);
+    }
+  };
+
+  const paymentSubscription = subscriptions.find((item) => item.subscription_id === paymentSubscriptionId);
+  const paymentReference = paymentSubscription?.payment_reference || paymentSubscription?.certificate_number || paymentSubscription?.source_reference || paymentSubscriptionId || '';
+  const paymentCurrency = paymentSubscription?.purchase_currency || (paymentSubscription?.share_class === 'Class B' ? 'ZAR' : 'LSL');
+  const displayPaymentAmount = (amount: number, currency = paymentCurrency) => {
+    try { return new Intl.NumberFormat('en', { style: 'currency', currency }).format(Number(amount || 0)); }
+    catch { return `${currency} ${Number(amount || 0).toFixed(2)}`; }
+  };
+
+  const submitPaymentArrangement = async () => {
+    if (!paymentSubscriptionId || !paymentCountry || !arrangementDueOn) {
+      toast.error('Choose a receiving country and payment date first.');
+      return;
+    }
+    setArrangementSaving(true);
+    try {
+      const response = await fetch('/api/subscriptions/payments/arrange-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: await auth.getAuthHeaderValue() },
+        body: JSON.stringify({ subscription_id: paymentSubscriptionId, country: paymentCountry, due_on: arrangementDueOn }),
+        signal: AbortSignal.timeout(45000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Your payment date could not be saved. Please retry.');
+      toast.success(result.message || 'Your payment date has been saved.');
+      setPaymentDialogOpen(false);
+      setArrangementMode(false);
+      await loadSubscriptions();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Your payment date could not be saved. Please retry.');
+    } finally {
+      setArrangementSaving(false);
     }
   };
 
@@ -1636,7 +1713,7 @@ export default function MySubscriptions() {
           <DialogHeader>
             <DialogTitle>Select Payment Method</DialogTitle>
             <DialogDescription>
-              Choose how you would like to pay {formatCurrency(paymentAmount)}
+              Pay or set a payment date for {displayPaymentAmount(paymentAmount)}
             </DialogDescription>
           </DialogHeader>
 
@@ -1646,7 +1723,7 @@ export default function MySubscriptions() {
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Amount to Pay:</span>
                 <span className="text-2xl font-bold text-blue-900 dark:text-blue-100">
-                  {formatCurrency(paymentAmount)}
+                  {displayPaymentAmount(paymentAmount)}
                 </span>
               </div>
             </div>
@@ -1688,9 +1765,14 @@ export default function MySubscriptions() {
                       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-4 mt-3">
                         <h4 className="font-semibold mb-3 flex items-center gap-2">
                           <Shield className="h-4 w-4 text-green-600" />
-                          Citizen Bank Account Details
+                          Payment destination
                         </h4>
-                        {loadingPaymentMethods ? (
+                        <p className="text-sm text-muted-foreground mb-3">Choose where you are sending payment from. Details come from Citizen’s verified payment account settings.</p>
+                        <div className="flex flex-wrap gap-2 mb-4">
+                          <Button type="button" variant={paymentCountry === 'ZA' ? 'default' : 'outline'} onClick={() => void selectPaymentCountry('ZA')}>South Africa</Button>
+                          <Button type="button" variant={paymentCountry === 'LS' ? 'default' : 'outline'} onClick={() => void selectPaymentCountry('LS')}>Lesotho</Button>
+                        </div>
+                        {loadingBankAccount ? (
                           <div className="text-center py-4 text-muted-foreground">Loading banking details...</div>
                         ) : bankAccount ? (
                           <>
@@ -1725,17 +1807,27 @@ export default function MySubscriptions() {
                               )}
                               <div className="flex justify-between py-2">
                                 <span className="text-muted-foreground">Reference:</span>
-                                <span className="font-mono font-bold text-orange-600">{paymentSubscriptionId}</span>
+                                <span className="font-mono font-bold text-orange-600">{paymentReference}</span>
+                              </div>
+                              <div className="flex justify-between py-2 border-t">
+                                <span className="text-muted-foreground">Amount due:</span>
+                                <span className="font-bold">{displayPaymentAmount(paymentAmount)}</span>
                               </div>
                             </div>
                             <div className="mt-4 p-3 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-800 rounded">
                               <p className="text-xs text-yellow-900 dark:text-yellow-100">
-                                <strong>Important:</strong> Please use your Subscription ID ({paymentSubscriptionId}) as the payment reference to ensure proper allocation.
+                                <strong>Important:</strong> Use the CB reference exactly as shown. Your bank may convert the amount if you send across borders. Confirm the received amount with your bank.
                               </p>
                             </div>
+                            <Button type="button" variant="outline" className="mt-3" onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(`Bank: ${bankAccount.bank_name}\nAccount name: ${bankAccount.account_name}\nAccount number: ${bankAccount.account_number}\nBranch code: ${bankAccount.branch_code}\n${bankAccount.branch_name ? `Branch name: ${bankAccount.branch_name}\n` : ''}${bankAccount.swift_code ? `SWIFT: ${bankAccount.swift_code}\n` : ''}Reference: ${paymentReference}\nAmount due: ${displayPaymentAmount(paymentAmount)}`);
+                                toast.success('Payment details copied.');
+                              } catch { toast.error('Your browser could not copy these details. Select and copy them manually.'); }
+                            }}>Copy payment details</Button>
                           </>
                         ) : (
-                          <div className="text-center py-4 text-red-600">No bank account configured. Please contact support.</div>
+                          <div role="status" className="text-center py-4 text-red-600">{bankAccountError || 'Choose a country to view its receiving bank details.'}</div>
                         )}
                       </div>
                     )}
@@ -1853,6 +1945,34 @@ export default function MySubscriptions() {
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className="rounded-lg border p-4 space-y-3">
+              {arrangementMode ? (
+                <>
+                  <div>
+                    <h3 className="font-semibold">Set a payment date</h3>
+                    <p className="text-sm text-muted-foreground">This saves your intention to pay the full outstanding balance by the date you choose. Payment remains unconfirmed until received.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant={paymentCountry === 'ZA' ? 'default' : 'outline'} onClick={() => void selectPaymentCountry('ZA')}>South Africa</Button>
+                    <Button type="button" variant={paymentCountry === 'LS' ? 'default' : 'outline'} onClick={() => void selectPaymentCountry('LS')}>Lesotho</Button>
+                  </div>
+                  <div className="text-sm"><span className="text-muted-foreground">Balance to arrange </span><strong>{displayPaymentAmount(paymentAmount)}</strong></div>
+                  <Label htmlFor="arrangement-due-date">I plan to pay by</Label>
+                  <Input id="arrangement-due-date" type="date" min={new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Maseru' })} value={arrangementDueOn} onChange={(event) => setArrangementDueOn(event.target.value)} />
+                    <p className="text-xs text-muted-foreground">We will remind you the day before and on this date, then follow up if payment is still outstanding.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" disabled={arrangementSaving || !paymentCountry || !arrangementDueOn} onClick={() => void submitPaymentArrangement()}>{arrangementSaving ? 'Saving…' : 'Save payment date'}</Button>
+                    <Button type="button" variant="outline" disabled={arrangementSaving} onClick={() => setArrangementMode(false)}>Back to payment</Button>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h3 className="font-semibold">Need more time?</h3><p className="text-sm text-muted-foreground">Save the date you expect to pay.</p></div>
+                  <Button type="button" variant="outline" onClick={() => setArrangementMode(true)}>Set a payment date</Button>
+                </div>
+              )}
             </div>
 
             {/* Action Buttons */}
