@@ -95,7 +95,7 @@ async def enable_subscription_reminders(conn):
         WHERE enabled_by=$1''', LEGACY_PILOT_SOURCE)
     remaining=max(0,LEGACY_PILOT_LIMIT-int(selected or 0))
     if not remaining:
-        return
+        return 0
     candidates=await conn.fetch(f"""SELECT s.subscription_id
         FROM share_subscriptions s
         LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
@@ -110,6 +110,7 @@ async def enable_subscription_reminders(conn):
               WHERE pilot.subscription_id=s.subscription_id AND pilot.enabled_by=$3)
         ORDER BY s.created_at DESC,s.subscription_id DESC LIMIT $4""",
         DAILY_ROLLOUT_AT, LEGACY_AUTO_SOURCE, LEGACY_PILOT_SOURCE, remaining)
+    enrolled=0
     for row in candidates:
         await conn.execute('''INSERT INTO subscription_payment_reminder_controls
             (subscription_id,enabled,enabled_by,enabled_at)
@@ -118,12 +119,26 @@ async def enable_subscription_reminders(conn):
                 enabled_at=now(),updated_at=now()
             WHERE subscription_payment_reminder_controls.enabled_by=$3''',
             row['subscription_id'], LEGACY_PILOT_SOURCE, LEGACY_AUTO_SOURCE)
+        enrolled+=1
+    return enrolled
 
 
 async def process_unpaid_reminders():
     queued = 0
     async with db_connection() as conn:
-        await enable_subscription_reminders(conn)
+        enrolled=await enable_subscription_reminders(conn)
+        pilot_active=await conn.fetchval('''SELECT count(*) FROM subscription_payment_reminder_controls
+            WHERE enabled=true AND enabled_by=$1''', LEGACY_PILOT_SOURCE)
+        pilot_candidates=await conn.fetchval(f"""SELECT count(*) FROM share_subscriptions s
+            LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
+                OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
+            LEFT JOIN subscription_payment_reminder_controls c ON c.subscription_id=s.subscription_id
+            JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
+            WHERE {ELIGIBLE} AND s.created_at < $1::timestamptz AND ({INVITED} OR {CONFIRMED})
+              AND coalesce(c.sent_count,0)<2 AND (c.subscription_id IS NULL OR c.enabled_by=$2)""",
+            DAILY_ROLLOUT_AT, LEGACY_AUTO_SOURCE)
+        print('Investor reminder pilot status:', {'newly_enrolled':int(enrolled or 0),
+            'active_controls':int(pilot_active or 0),'eligible_legacy_subscriptions':int(pilot_candidates or 0)})
         local_now = datetime.now(LOCAL)
         if 6 <= local_now.hour < 8:
             recent = await conn.fetch(f"""SELECT s.subscription_id,
