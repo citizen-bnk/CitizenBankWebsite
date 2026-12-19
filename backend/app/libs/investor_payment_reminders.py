@@ -137,8 +137,25 @@ async def process_unpaid_reminders():
             WHERE {ELIGIBLE} AND s.created_at < $1::timestamptz AND ({INVITED} OR {CONFIRMED})
               AND coalesce(c.sent_count,0)<2 AND (c.subscription_id IS NULL OR c.enabled_by=$2)""",
             DAILY_ROLLOUT_AT, LEGACY_AUTO_SOURCE)
+        raw_open=await conn.fetchval('''SELECT count(*) FROM share_subscriptions s
+            WHERE s.created_at < $1::timestamptz AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
+              AND s.status NOT IN ('cancelled','completed','rejected','withdrawn')
+              AND coalesce(s.payment_status,'') IN ('unpaid','partial','pending','pending_payment')
+              AND nullif(s.payment_proof_path,'') IS NULL AND coalesce(s.payment_proof_verified,false)=false
+              AND NOT EXISTS(SELECT 1 FROM investment_payment_arrangements a
+                WHERE a.subscription_id=s.subscription_id AND a.status<>'cancelled')''',DAILY_ROLLOUT_AT)
+        invited_open=await conn.fetchval(f"""SELECT count(*) FROM share_subscriptions s
+            WHERE s.created_at < $1::timestamptz AND coalesce(s.total_amount,0)>coalesce(s.amount_paid,0)
+              AND s.status NOT IN ('cancelled','completed','rejected','withdrawn')
+              AND coalesce(s.payment_status,'') IN ('unpaid','partial','pending','pending_payment')
+              AND nullif(s.payment_proof_path,'') IS NULL AND coalesce(s.payment_proof_verified,false)=false
+              AND NOT EXISTS(SELECT 1 FROM investment_payment_arrangements a
+                WHERE a.subscription_id=s.subscription_id AND a.status<>'cancelled')
+              AND ({INVITED} OR {CONFIRMED})""",DAILY_ROLLOUT_AT)
         print('Investor reminder pilot status:', {'newly_enrolled':int(enrolled or 0),
-            'active_controls':int(pilot_active or 0),'eligible_legacy_subscriptions':int(pilot_candidates or 0)})
+            'active_controls':int(pilot_active or 0),'open_legacy_subscriptions':int(raw_open or 0),
+            'invited_or_confirmed_open_subscriptions':int(invited_open or 0),
+            'eligible_legacy_subscriptions':int(pilot_candidates or 0)})
         local_now = datetime.now(LOCAL)
         if 6 <= local_now.hour < 8:
             recent = await conn.fetch(f"""SELECT s.subscription_id,
