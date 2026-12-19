@@ -46,10 +46,12 @@ async def _communications_email_queue():
                 await process_signing_packs()
             elif name=='reminders':
                 from app.libs.investor_payment_reminders import process_unpaid_reminders
-                await process_unpaid_reminders()
+                reminder_result=await process_unpaid_reminders()
+                print('Investor payment reminder queue count:',int(reminder_result.get('queued',0)))
             else:
                 from app.libs.payment_arrangements import process_arrangement_reminders
-                await process_arrangement_reminders()
+                arrangement_result=await process_arrangement_reminders()
+                print('Payment arrangement reminder queue count:',int(arrangement_result.get('queued',0)))
         except Exception as exc:
             print('Investment communication job unavailable:',name,type(exc).__name__)
     # Retry committed Core events before processing the shared email outbox.
@@ -71,6 +73,10 @@ async def _communications_email_queue():
         batches.append(result)
         if result['processed']<20:
             break
+    print('Communications email delivery summary:',{
+        key:sum(int(batch.get(key,0)) for batch in batches)
+        for key in ('processed','sent','failed','retrying')
+    })
     return {'batches':batches}
 
 

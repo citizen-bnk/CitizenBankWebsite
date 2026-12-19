@@ -1,24 +1,19 @@
-from app.libs.investor_payment_reminders import SAFE_SHA, reminder_body
-from app.libs.investor_safe_documents import SHA, TEMPLATE_FILE
+from app.libs.investor_payment_reminders import reminder_body
 import pytest
 
 
-def test_reminder_uses_the_current_approved_safe_bank_details(monkeypatch):
-    template_hash = SHA(TEMPLATE_FILE.read_bytes().replace(b"\r\n", b"\n"))
-    assert template_hash == SAFE_SHA
-
+def test_reminder_links_to_configured_country_payment_options(monkeypatch):
     from app.libs import investor_payment_reminders
     monkeypatch.setattr(investor_payment_reminders, 'get_frontend_path', lambda path: 'https://citizenbank.co.ls' + path)
-    subject, body = reminder_body("Sample Investor", "SUB-TEST-001", "CB100", 500.0, 1)
+    subject, body = reminder_body("Sample Investor", "SUB-TEST-001", "CB100", 500.0, 1, 'ZAR', daily=True)
     assert subject == "A gentle reminder about your share subscription"
-    assert "First National Bank South Africa" in body
-    assert "Citizen Pay (Pty) Ltd" in body
-    assert "63187396221" in body
-    assert "250655" in body
+    assert "choose South Africa or Lesotho" in body
+    assert "https://citizenbank.co.ls/my-subscriptions?subscription=SUB-TEST-001&amp;action=pay" in body
     assert "CB100" in body
     assert "ZAR 500.00" in body
     assert "upload your proof of payment" in body
-    assert "no more than two reminders" in body
+    assert "up to five days" in body
+    assert "63187396221" not in body
 
 
 @pytest.mark.asyncio

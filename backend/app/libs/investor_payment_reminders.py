@@ -12,7 +12,10 @@ DAILY_PREFIX = 'share-payment-reminder-daily:'
 LOCAL = timezone(timedelta(hours=2))
 # Existing investors keep the administrator-selected two-reminder sequence.
 # New subscriptions from this release receive up to five morning reminders.
-DAILY_ROLLOUT_AT = '2026-12-19 00:00:00+02'
+DAILY_ROLLOUT_AT = datetime(2026, 12, 19, 0, 0, tzinfo=LOCAL)
+LEGACY_PILOT_LIMIT = 3
+LEGACY_PILOT_SOURCE = 'system:recent-investor-reminder-pilot'
+LEGACY_AUTO_SOURCE = 'system:subscription-confirmation'
 
 
 def reminder_body(name, subscription_id, reference, amount_due, reminder_number, currency='ZAR', daily=False):
@@ -84,17 +87,37 @@ async def still_eligible_daily(conn, subscription_id, reminder_day):
 
 
 async def enable_subscription_reminders(conn):
-    """Enroll invited or confirmed subscribers once, preserving admin choices."""
-    await conn.execute(f"""INSERT INTO subscription_payment_reminder_controls
-        (subscription_id,enabled,enabled_by,enabled_at)
-        SELECT s.subscription_id,true,'system:subscription-confirmation',now()
+    """Start a fixed three-subscriber legacy pilot; other legacy reminders stay admin-selected."""
+    await conn.execute('''UPDATE subscription_payment_reminder_controls
+        SET enabled=false,updated_at=now()
+        WHERE enabled=true AND enabled_by=$1''', LEGACY_AUTO_SOURCE)
+    selected=await conn.fetchval('''SELECT count(*) FROM subscription_payment_reminder_controls
+        WHERE enabled_by=$1''', LEGACY_PILOT_SOURCE)
+    remaining=max(0,LEGACY_PILOT_LIMIT-int(selected or 0))
+    if not remaining:
+        return
+    candidates=await conn.fetch(f"""SELECT s.subscription_id
         FROM share_subscriptions s
         LEFT JOIN investor_profiles i ON i.person_id=s.investor_person_id
             OR (s.investor_person_id IS NULL AND i.provider_subject=s.user_id)
+        LEFT JOIN subscription_payment_reminder_controls c ON c.subscription_id=s.subscription_id
         JOIN user_profiles p ON p.user_id=coalesce(s.user_id,i.provider_subject)
         WHERE {ELIGIBLE} AND s.created_at < $1::timestamptz
           AND ({INVITED} OR {CONFIRMED})
-        ON CONFLICT(subscription_id) DO NOTHING""", DAILY_ROLLOUT_AT)
+          AND coalesce(c.sent_count,0)<2
+          AND (c.subscription_id IS NULL OR c.enabled_by=$2)
+          AND NOT EXISTS(SELECT 1 FROM subscription_payment_reminder_controls pilot
+              WHERE pilot.subscription_id=s.subscription_id AND pilot.enabled_by=$3)
+        ORDER BY s.created_at DESC,s.subscription_id DESC LIMIT $4""",
+        DAILY_ROLLOUT_AT, LEGACY_AUTO_SOURCE, LEGACY_PILOT_SOURCE, remaining)
+    for row in candidates:
+        await conn.execute('''INSERT INTO subscription_payment_reminder_controls
+            (subscription_id,enabled,enabled_by,enabled_at)
+            VALUES($1,true,$2,now())
+            ON CONFLICT(subscription_id) DO UPDATE SET enabled=true,enabled_by=EXCLUDED.enabled_by,
+                enabled_at=now(),updated_at=now()
+            WHERE subscription_payment_reminder_controls.enabled_by=$3''',
+            row['subscription_id'], LEGACY_PILOT_SOURCE, LEGACY_AUTO_SOURCE)
 
 
 async def process_unpaid_reminders():
