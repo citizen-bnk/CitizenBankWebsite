@@ -22,12 +22,15 @@ import {
   Award,
   HandCoins,
   UserPlus,
+  Sparkles,
 } from "lucide-react";
+import { getSeasonalContent, type SeasonalContent } from "utils/seasonalContent";
 
 export default function App() {
   const user = useUser();
   const { roles, loading: rolesLoading } = useUserRoles();
   const [currentBgIndex, setCurrentBgIndex] = useState(0);
+  const [seasonal, setSeasonal] = useState<SeasonalContent | null>(() => getSeasonalContent(new Date()));
 
   // Citizen Bank customer images
   const heroBackgrounds = [
@@ -45,6 +48,16 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
+  // Resolve the seasonal campaign using Lesotho local dates and refresh at
+  // midnight even when a visitor leaves the home page open in a tab.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const next = getSeasonalContent(new Date());
+      setSeasonal((current) => current?.key === next?.key ? current : next);
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   // Determine which portals the user has access to
   const hasCustomerAccess = roles.includes('customer');
   const hasInvestorAccess = roles.includes('investor');
@@ -53,6 +66,7 @@ export default function App() {
 
   // Only show portals section if user is logged in and has at least one portal access
   const showPortalsSection = user && !rolesLoading && (hasCustomerAccess || hasInvestorAccess || hasBoardAccess || hasBackOfficeAccess);
+  const heroImage = seasonal?.image || heroBackgrounds[currentBgIndex];
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -60,17 +74,30 @@ export default function App() {
 
       {/* Hero Section */}
       <section 
-        className="page-container relative bg-cover bg-center bg-no-repeat transition-all duration-1000"
+        className="page-container relative min-h-[520px] overflow-hidden bg-cover bg-center bg-no-repeat transition-all duration-1000 sm:min-h-[560px]"
         style={{
-          backgroundImage: `url("${heroBackgrounds[currentBgIndex]}")`,
+          backgroundImage: `url("${heroImage}")`,
         }}
       >
         {/* Gradient overlay for text readability */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#6d52a2]/25 via-[#6d52a2]/20 to-[#5a4289]/27" />
+        <div className={`absolute inset-0 ${seasonal?.overlayClass || "bg-gradient-to-r from-[#6d52a2]/50 via-[#6d52a2]/35 to-[#5a4289]/35"}`} />
         
-        <div className="container mx-auto px-4 py-12 sm:py-16 md:py-20 relative z-10">
+        <div className="container relative z-10 mx-auto flex min-h-[520px] items-center px-4 py-12 sm:min-h-[560px] sm:py-16 md:py-20">
           <div className="max-w-3xl">
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4 sm:mb-6">
+            {seasonal && (
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/35 bg-[#21183a]/35 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.13em] text-white shadow-sm backdrop-blur-sm sm:text-sm">
+                <Sparkles className="h-4 w-4 text-amber-200" aria-hidden="true" />
+                {seasonal.eyebrow}
+              </div>
+            )}
+            <h1 className="mb-4 text-3xl font-bold sm:mb-6 sm:text-4xl md:text-5xl">
+              {seasonal ? (
+                <>
+                  <span className="block bg-gradient-to-r from-white via-amber-100 to-amber-300 bg-clip-text text-transparent">{seasonal.title}</span>
+                  <span className="mt-1 block text-white">Citizen Bank</span>
+                </>
+              ) : (
+                <>
   <span
     className="bg-gradient-to-r from-white via-yellow-300 to-orange-500 bg-clip-text text-transparent"
   >
@@ -82,10 +109,11 @@ export default function App() {
   <span className="text-white">
     Bank
   </span>
+                </>
+              )}
 </h1>
-            <p className="text-base sm:text-lg md:text-xl mb-6 sm:mb-8 text-white/90">
-              Your comprehensive banking platform for all financial services.
-              Access customer banking, investments, governance, and back office systems from one unified hub.
+            <p className="mb-6 max-w-2xl text-base leading-7 text-white/95 sm:mb-8 sm:text-lg md:text-xl">
+              {seasonal?.subtitle || "Your comprehensive banking platform for all financial services. Access customer banking, investments, governance, and back office systems from one unified hub."}
             </p>
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
               {!user ? (
@@ -129,9 +157,28 @@ export default function App() {
                 </>
               )}
             </div>
+            {seasonal && (
+              <p className="mt-5 max-w-2xl text-xs leading-5 text-white/85 sm:text-sm">
+                {seasonal.siteNote}
+              </p>
+            )}
           </div>
         </div>
       </section>
+
+      {seasonal && (
+        <aside className="border-b border-[#e9e2f2] bg-gradient-to-r from-[#fbf8ff] via-white to-[#fffaf3]" aria-label="Seasonal message">
+          <div className="container mx-auto flex items-start gap-3 px-4 py-4 sm:items-center sm:py-3">
+            <span className="mt-0.5 rounded-full bg-[#6d52a2]/10 p-2 text-[#6d52a2] sm:mt-0">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-[#34254f]">{seasonal.eyebrow}</p>
+              <p className="mt-0.5 text-sm leading-5 text-gray-600">{seasonal.siteNote}</p>
+            </div>
+          </div>
+        </aside>
+      )}
 
       {/* Admin Setup Notice - Only show if user is not logged in or is super admin */}
       {(!user || roles.includes('super_admin')) && (
