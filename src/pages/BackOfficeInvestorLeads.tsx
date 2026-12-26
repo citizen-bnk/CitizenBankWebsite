@@ -5,6 +5,7 @@ import { BackOfficeNav } from "components/BackOfficeNav";
 import { ResponsiveTable } from "components/ResponsiveTable";
 import { LeadChatCreator } from "components/LeadChatCreator";
 import { LeadStoryViewer } from "components/LeadStoryViewer";
+import { InvestorFormReconciliationPanel } from "components/InvestorFormReconciliationPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +63,7 @@ import {
   FileSpreadsheet,
   Calendar,
   MessageSquare,
+  RefreshCw,
 } from "lucide-react";
 
 const BackOfficeInvestorLeads = () => {
@@ -457,7 +459,7 @@ const BackOfficeInvestorLeads = () => {
             </div>
 
             <Tabs defaultValue="leads" className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
+              <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger value="leads">
                   <Users className="h-4 w-4 mr-2" />
                   Leads ({leads.length})
@@ -465,6 +467,10 @@ const BackOfficeInvestorLeads = () => {
                 <TabsTrigger value="analytics">
                   <BarChart3 className="h-4 w-4 mr-2" />
                   Analytics
+                </TabsTrigger>
+                <TabsTrigger value="form-sync">
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Payment follow-up
                 </TabsTrigger>
               </TabsList>
 
@@ -681,6 +687,10 @@ const BackOfficeInvestorLeads = () => {
                     </div>
                   </CardContent>
                 </Card>
+              </TabsContent>
+
+              <TabsContent value="form-sync" className="space-y-4">
+                <InvestorFormReconciliationPanel />
               </TabsContent>
             </Tabs>
           </div>
