@@ -390,7 +390,11 @@ async def dispatch(request, website_user=None):
                 WHERE class_name='Class B' AND is_active LIMIT 1''')
             return {'subscriptions':[dict(row) for row in subscriptions],'investors':[dict(row) for row in profiles],'offer':dict(offer) if offer else None}
         if operation == 'cap_table.list':
-            records = await conn.fetch('''SELECT source_id,source_sheet,source_row,kind,holder,reference,quantity,source_status,
+            await conn.execute("ALTER TABLE cap_table_working_records ADD COLUMN IF NOT EXISTS cb_number text")
+            await conn.execute("""UPDATE cap_table_working_records SET cb_number=NULLIF(upper(trim(reference)), '')
+                WHERE cb_number IS NULL AND reference IS NOT NULL
+                  AND upper(trim(reference)) ~ '^CB[0-9]+(-[0-9]{2,})?$'""")
+            records = await conn.fetch('''SELECT source_id,source_sheet,source_row,kind,holder,reference,cb_number,quantity,source_status,
                 review_note,units_under_review,
                 reconciliation_status,source_date FROM cap_table_working_records
                 ORDER BY kind,source_row''')

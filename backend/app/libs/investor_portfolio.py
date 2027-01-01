@@ -38,6 +38,17 @@ def person_key(value):
 async def investor_portfolio(person_id):
     key=person_key(person_id)
     async with db_connection() as conn:
+        # Keep older production databases compatible while the additive migration is applied.
+        await conn.execute("ALTER TABLE cap_table_working_records ADD COLUMN IF NOT EXISTS cb_number text")
+        await conn.execute("ALTER TABLE investor_profiles ADD COLUMN IF NOT EXISTS cb_number text")
+        await conn.execute("""UPDATE cap_table_working_records
+            SET cb_number=NULLIF(upper(trim(reference)), '')
+            WHERE cb_number IS NULL AND reference IS NOT NULL
+              AND upper(trim(reference)) ~ '^CB[0-9]+(-[0-9]{2,})?$'""")
+        await conn.execute("""UPDATE investor_profiles i SET cb_number=source.cb_number
+            FROM (SELECT person_id,min(cb_number) AS cb_number FROM cap_table_working_records
+                  WHERE person_id IS NOT NULL AND cb_number IS NOT NULL GROUP BY person_id) source
+            WHERE i.person_id=source.person_id AND i.cb_number IS NULL""")
         profile=await conn.fetchrow("""SELECT i.*,p.display_name FROM investor_profiles i
             JOIN platform.person p ON p.id=i.person_id WHERE i.person_id=$1""",key)
         if not profile:
@@ -66,7 +77,7 @@ async def investor_portfolio(person_id):
                     profile_status=CASE WHEN investor_beneficiaries.profile_status='needs_information'
                         AND EXCLUDED.profile_status='ready' THEN 'ready' ELSE investor_beneficiaries.profile_status END,
                     updated_at=now()''',key)
-        holdings=await conn.fetch("""SELECT source_sheet,source_row,kind,quantity,reference,source_status,
+        holdings=await conn.fetch("""SELECT source_sheet,source_row,kind,quantity,reference,cb_number,source_status,
             reconciliation_status,review_note,units_under_review,source_date FROM cap_table_working_records
             WHERE person_id=$1 ORDER BY kind,source_row""",key)
         subscriptions=await conn.fetch("""SELECT subscription_id,num_shares,share_class,total_amount,amount_paid,status,instrument_type
@@ -102,6 +113,7 @@ async def investor_portfolio(person_id):
             LEFT JOIN investor_dossier_documents d ON d.id=m.evidence_document_id
             WHERE m.person_id=$1 ORDER BY m.appointed_at DESC''',key)
     return {'person_id':str(key),'name':profile['display_name'],'email':profile['contact_email'],
+        'cb_number':profile['cb_number'],
         'contact_status':profile['contact_status'],'activation_status':profile['activation_status'],
         'holdings':[dict(row) for row in holdings],'subscriptions':[dict(row) for row in subscriptions],
         'source_evidence':[{**dict(row),'source_data':json.loads(row['source_data']) if isinstance(row['source_data'],str) else row['source_data']} for row in evidence],

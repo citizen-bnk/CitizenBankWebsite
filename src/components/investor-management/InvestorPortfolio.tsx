@@ -8,7 +8,7 @@ import {openInvestorDossierDocument} from '@/utils/investorAdministration';
 
 type Portfolio = {
   person_id:string; name:string; email:string|null; contact_status:string; activation_status:string;
-  holdings:{source_sheet:string;source_row:number;kind:string;quantity:number;reference:string|null;
+  holdings:{source_sheet:string;source_row:number;kind:string;quantity:number;reference:string|null;cb_number:string|null;
     reconciliation_status:string;review_note:string|null;units_under_review:number|null}[];
   subscriptions:{subscription_id:string;num_shares:number|null;amount_paid:number;total_amount:number;status:string;instrument_type:string|null}[];
   signing_packs?:{subscription_id:string;document_reference:string;version:number;status:string;last_issue?:string;drive_url?:string}[];
@@ -125,6 +125,7 @@ export function InvestorPortfolio({personId,onClose,transport=action}:{personId:
       <h3>Holdings and subscriptions</h3>
       {portfolio.holdings.map(h=><article className="activity-row" key={h.source_sheet+':'+h.source_row}>
         <strong>{labels[h.kind]} · {number(h.quantity)} units</strong>
+        <small className="block font-mono">CB Number: {h.cb_number || 'Pending source confirmation'}</small>
         <small>{h.reference||'Source reference pending'} · {h.reconciliation_status.replaceAll('_',' ')}</small>
         {h.review_note&&<p>{h.review_note}</p>}
         {h.quantity>0&&!['excluded','withdrawn'].includes(h.reconciliation_status)&&
