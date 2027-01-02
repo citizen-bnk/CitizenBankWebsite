@@ -127,6 +127,12 @@ export const backOfficeWorkspaces:{id:string;label:string;description:string;ite
         "label": "Notification analytics",
         "path": "/notification-analytics",
         "description": "Review notification activity."
+      },
+      {
+        "label": "Platform testing report",
+        "path": "/back-office-testing-report",
+        "description": "Review independent tester feedback, AI evidence and reminder history.",
+        "roles": ["admin", "super_admin", "back_office"]
       }
     ]
   },
