@@ -4,6 +4,7 @@ Mounted at /api/platform. The router is listed with disableAuth in routers.json 
 endpoint must be public; every other endpoint requires a signed-in user through AuthorizedUser.
 """
 import os
+from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import quote
 
@@ -41,6 +42,27 @@ class AuthorizeSigningPackBody(BaseModel):
     safe_sha256: str
     certificate_sha256: str
     authorize: bool
+
+
+class IndependentTesterFeedback(BaseModel):
+    tester_name: str | None = None
+    tester_email: str | None = None
+    platform: str
+    tester_type: str = 'independent'
+    feedback: str
+    ai_prompt: str | None = None
+    ai_response: str | None = None
+    ai_success: bool | None = None
+    evidence_url: str | None = None
+    consent: bool
+
+
+async def _ensure_tester_feedback_schema(conn):
+    await conn.execute('''CREATE TABLE IF NOT EXISTS independent_tester_feedback (
+        id BIGSERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        tester_name TEXT, tester_email TEXT, platform TEXT NOT NULL, tester_type TEXT NOT NULL DEFAULT 'independent',
+        feedback TEXT NOT NULL, ai_prompt TEXT, ai_response TEXT, ai_success BOOLEAN, evidence_url TEXT,
+        consent BOOLEAN NOT NULL, source_ip TEXT)''')
 
 @router.get('/signing-packs/{pack_id}')
 async def get_signing_pack(pack_id: str, user: AuthorizedUser):
@@ -135,6 +157,54 @@ async def hub_operations(request: Request):
     """Narrow private bridge for the Hub's canonical administration workspace."""
     from .hub_operations import dispatch
     return await dispatch(request)
+
+
+@router.post('/testing-feedback')
+async def submit_testing_feedback(body: IndependentTesterFeedback):
+    if not body.consent:
+        raise HTTPException(422, 'Consent is required before submitting tester feedback.')
+    if body.tester_type not in {'independent','internal','investor','board','other'}:
+        raise HTTPException(422, 'Invalid tester type.')
+    async with db_connection() as conn:
+        await _ensure_tester_feedback_schema(conn)
+        row = await conn.fetchrow('''INSERT INTO independent_tester_feedback
+            (tester_name,tester_email,platform,tester_type,feedback,ai_prompt,ai_response,ai_success,evidence_url,consent)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE) RETURNING id,created_at''',
+            body.tester_name.strip() if body.tester_name else None,
+            body.tester_email.strip().lower() if body.tester_email else None,
+            body.platform.strip(), body.tester_type, body.feedback.strip(),
+            body.ai_prompt.strip() if body.ai_prompt else None,
+            body.ai_response.strip() if body.ai_response else None, body.ai_success,
+            body.evidence_url.strip() if body.evidence_url else None)
+    return {'success': True, 'feedback_id': row['id'], 'received_at': row['created_at'].isoformat()}
+
+
+@router.get('/testing-report')
+async def testing_report(user: AuthorizedUser):
+    from app.libs.rbac import check_user_has_any_role
+    if not await check_user_has_any_role(user.sub, ['super_admin','admin','back_office']):
+        raise HTTPException(403, 'Administrator access is required.')
+    async with db_connection(use_admin=True) as conn:
+        await _ensure_tester_feedback_schema(conn)
+        totals = await conn.fetchrow('''SELECT COUNT(*) AS total_feedback,
+            COUNT(*) FILTER (WHERE tester_type='independent') AS independent_testers,
+            COUNT(*) FILTER (WHERE ai_success=TRUE) AS successful_ai_interactions,
+            COUNT(*) FILTER (WHERE ai_success=FALSE) AS failed_ai_interactions,
+            COUNT(DISTINCT NULLIF(lower(trim(tester_email)),'')) AS identified_testers,
+            MIN(created_at) AS first_recorded_at, MAX(created_at) AS last_recorded_at
+            FROM independent_tester_feedback''')
+        platforms = await conn.fetch('''SELECT platform,COUNT(*) AS feedback_count,
+            COUNT(*) FILTER (WHERE ai_success=TRUE) AS successful_ai_interactions
+            FROM independent_tester_feedback GROUP BY platform ORDER BY feedback_count DESC,platform''')
+        feedback = await conn.fetch('''SELECT id,created_at,tester_name,tester_type,platform,feedback,ai_success,evidence_url
+            FROM independent_tester_feedback ORDER BY created_at DESC LIMIT 200''')
+        company = await conn.fetchrow('''SELECT COUNT(*) AS total_accounts,
+            COUNT(*) FILTER (WHERE COALESCE(NULLIF(trim(full_name),''),'')<>'') AS named_accounts,
+            COUNT(*) FILTER (WHERE COALESCE(email_verified,FALSE)) AS verified_emails FROM user_profiles''')
+    return {'generated_at': datetime.now(timezone.utc).isoformat(),
+        'evidence_policy':'Counts include only consented tester submissions. Successful AI interactions are never inferred from failed logs.',
+        'company_fields':dict(company),'testing':dict(totals),'platforms':[dict(r) for r in platforms],
+        'feedback':[dict(r) for r in feedback]}
 
 
 @router.post("/investor-administration")
