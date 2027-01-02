@@ -201,10 +201,37 @@ async def testing_report(user: AuthorizedUser):
         company = await conn.fetchrow('''SELECT COUNT(*) AS total_accounts,
             COUNT(*) FILTER (WHERE COALESCE(NULLIF(trim(full_name),''),'')<>'') AS named_accounts,
             COUNT(*) FILTER (WHERE COALESCE(email_verified,FALSE)) AS verified_emails FROM user_profiles''')
+        try:
+            reminder_rows = await conn.fetch('''SELECT f.workflow_key,f.investor_email,
+                s.full_name,s.subscription_id,s.total_amount,s.amount_paid,s.payment_status,
+                f.stage,f.payment_reminders_sent,f.invitation_reminders_sent,f.last_sent_at,
+                f.next_action_at,f.communication_paused,
+                COUNT(e.id) FILTER (WHERE e.event_type='payment_reminder') AS reminder_events,
+                COUNT(e.id) FILTER (WHERE e.event_type='payment_reminder' AND e.delivery_status IN ('sent','delivered')) AS reminder_events_sent
+                FROM investor_followup_state f
+                LEFT JOIN share_subscriptions s ON s.subscription_id=f.subscription_id
+                LEFT JOIN investor_followup_events e ON e.workflow_key=f.workflow_key
+                WHERE f.subscription_id IS NOT NULL
+                GROUP BY f.workflow_key,f.investor_email,s.full_name,s.subscription_id,s.total_amount,
+                    s.amount_paid,s.payment_status,f.stage,f.payment_reminders_sent,f.invitation_reminders_sent,
+                    f.last_sent_at,f.next_action_at,f.communication_paused
+                ORDER BY f.updated_at DESC LIMIT 500''')
+        except asyncpg.UndefinedTableError:
+            reminder_rows = []
+        try:
+            historical = await conn.fetchrow('''SELECT
+                (SELECT COUNT(*) FROM platform.audit_log) AS audit_events,
+                (SELECT COUNT(*) FROM platform.audit_log WHERE action ILIKE '%ai%' OR action ILIKE '%chat%') AS ai_audit_events,
+                (SELECT COUNT(*) FROM investor_chat_messages) AS ai_chat_messages,
+                (SELECT COUNT(*) FROM investor_chat_messages WHERE role='assistant') AS ai_assistant_responses''')
+        except asyncpg.UndefinedTableError:
+            historical = {'audit_events': 0, 'ai_audit_events': 0, 'ai_chat_messages': 0, 'ai_assistant_responses': 0}
     return {'generated_at': datetime.now(timezone.utc).isoformat(),
         'evidence_policy':'Counts include only consented tester submissions. Successful AI interactions are never inferred from failed logs.',
         'company_fields':dict(company),'testing':dict(totals),'platforms':[dict(r) for r in platforms],
-        'feedback':[dict(r) for r in feedback]}
+        'feedback':[dict(r) for r in feedback], 'historical_interactions':dict(historical),
+        'investment_reminders': [dict(r) for r in reminder_rows],
+        'reminder_policy': 'Read-only status. No reminder email is sent by this report.'}
 
 
 @router.post("/investor-administration")
